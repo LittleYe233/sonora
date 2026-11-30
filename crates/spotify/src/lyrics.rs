@@ -106,7 +106,7 @@ fn sheet(sheet: Sheet) -> Option<Lyrics> {
     }
 
     let mut lines: Vec<LyricsLine> = sheet.lines.iter().filter_map(line).collect();
-    lrc::normalize(&mut lines);
+    lrc::normalize_grouped(&mut lines);
     (!lines.is_empty()).then(|| Lyrics::Synced {
         lines: lines.into(),
     })

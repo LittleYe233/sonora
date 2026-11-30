@@ -4,15 +4,22 @@ use music::{LyricsLine, RomanizedText, WritingSystem};
 
 pub(super) fn apply(lines: &mut [LyricsLine]) {
     let system = detect(lines.iter().flat_map(|line| {
-        std::iter::once(line.text.as_str())
-            .chain(line.secondary.iter().map(|lane| lane.text.as_str()))
+        std::iter::once(line.text.as_str()).chain(
+            line.secondary
+                .iter()
+                .filter(|lane| !lane.role.translation())
+                .map(|lane| lane.text.as_str()),
+        )
     }));
     let Some(system) = system else { return };
 
     for line in lines {
         line.romanized = convert(&line.text, system);
         for lane in &mut line.secondary {
-            lane.romanized = convert(&lane.text, system);
+            lane.romanized = match lane.role.translation() {
+                true => None,
+                false => convert(&lane.text, system),
+            };
         }
     }
 }
@@ -137,7 +144,7 @@ fn tidy(text: &str) -> String {
 mod tests {
     use std::time::Duration;
 
-    use music::{LyricsLane, Voice};
+    use music::{LaneRole, LyricsLane, Voice};
 
     use super::*;
 
@@ -168,6 +175,7 @@ mod tests {
                 text: "мир".to_owned(),
                 romanized: None,
                 words: None,
+                role: LaneRole::Background,
             }],
             voice: Voice::Lead,
         }];

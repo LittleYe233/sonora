@@ -497,6 +497,9 @@ struct Values {
     /// Whether lyrics without timing scroll on their own over the length of the song.
     scroll_plain_lyrics: bool,
     romanized_lyrics: bool,
+    /// Whether lines stamped like the line above them show as its translation. Off because the
+    /// same stamp also carries duet lines in sheets that mean something else by it.
+    translated_lyrics: bool,
     panel_lyrics_scale: f32,
     fullscreen_lyrics_scale: f32,
     romanization_scripts: RomanizationScripts,
@@ -851,6 +854,7 @@ impl Default for Values {
             blur_lyrics: true,
             scroll_plain_lyrics: true,
             romanized_lyrics: true,
+            translated_lyrics: false,
             panel_lyrics_scale: DEFAULT_LYRICS_SCALE,
             fullscreen_lyrics_scale: DEFAULT_LYRICS_SCALE,
             romanization_scripts: RomanizationScripts::default(),
@@ -1420,6 +1424,10 @@ impl AppSettings {
 
     pub fn romanized_lyrics(&self) -> bool {
         self.values.romanized_lyrics
+    }
+
+    pub fn translated_lyrics(&self) -> bool {
+        self.values.translated_lyrics
     }
 
     pub fn panel_lyrics_scale(&self) -> f32 {
@@ -2101,6 +2109,11 @@ impl AppSettings {
 
     pub fn set_romanized_lyrics(&mut self, romanized: bool, cx: &mut Context<Self>) {
         self.values.romanized_lyrics = romanized;
+        self.schedule_save(cx);
+    }
+
+    pub fn set_translated_lyrics(&mut self, translated: bool, cx: &mut Context<Self>) {
+        self.values.translated_lyrics = translated;
         self.schedule_save(cx);
     }
 

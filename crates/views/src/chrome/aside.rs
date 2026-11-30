@@ -243,6 +243,8 @@ pub(crate) struct VerseLook {
     pub(crate) lane: Pixels,
     pub(crate) karaoke: bool,
     pub(crate) scripts: Option<RomanizationScripts>,
+    /// Whether lines stamped like the one above them show as its translations.
+    pub(crate) translations: bool,
     /// How far out of focus the verse sits, from 0 for sharp to 1 at the sheet's edge.
     pub(crate) haze: f32,
 }
@@ -293,6 +295,7 @@ struct SheetLayout {
     verse: Pixels,
     lane: Pixels,
     scripts: Option<RomanizationScripts>,
+    translations: bool,
     rem: Pixels,
     scale: f32,
     font: u64,
@@ -1278,16 +1281,20 @@ impl Aside {
         let following = (self.verse_of.as_deref() != lyrics.following())
             .then(|| lyrics.following().map(str::to_owned));
         let take = lyrics.revision();
-        let (karaoke_lyrics, romanization_scripts) = {
+        let (karaoke_lyrics, romanization_scripts, translated) = {
             let settings = self.settings.read(cx);
             (
                 settings.karaoke_lyrics(),
                 settings
                     .romanized_lyrics()
                     .then(|| settings.romanization_scripts()),
+                settings.translated_lyrics(),
             )
         };
         let karaoke_effects = karaoke_lyrics && effects();
+        // with detection on, the line, its romanization and its translations sing as one group:
+        // whatever carries no word times of its own fills as one sweep over the span they share
+        let group_karaoke = karaoke_effects && translated;
         let frame_scale = match self.titled {
             true => 1.,
             false => lyrics_frame_scale(window.viewport_size()),
@@ -1416,6 +1423,7 @@ impl Aside {
             verse,
             lane: lane_size,
             scripts: romanization_scripts,
+            translations: translated,
             rem: window.rem_size(),
             scale: window.scale_factor(),
             font: font_key(self.settings.read(cx).font()),
@@ -1432,7 +1440,10 @@ impl Aside {
                 if singing
                     && karaoke_effects
                     && lines.iter().enumerate().any(|(index, line)| {
-                        line.worded()
+                        (line.worded()
+                            || (group_karaoke
+                                && line.words.is_none()
+                                && line.end.is_some_and(|end| end > line.start)))
                             && primary_karaoke_visible(line, Some(index) == active_line, position)
                     })
                 {
@@ -1561,8 +1572,14 @@ impl Aside {
                     let translation = presentation + drift.unwrap_or_default();
                     let active = Some(index) == active_line;
                     let departing = Some(index) == self.departing_line;
+                    // a line without word times of its own fills as one sweep when the group
+                    // sings in karaoke
+                    let block_singing = group_karaoke
+                        && line.words.is_none()
+                        && line.end.is_some_and(|end| end > line.start)
+                        && primary_karaoke_visible(line, active, position);
                     let karaoke = karaoke_effects
-                        && line.worded()
+                        && (line.worded() || block_singing)
                         && primary_karaoke_visible(line, active, position);
                     let primary_karaoke = karaoke && line.words.is_some();
                     if let std::collections::hash_map::Entry::Vacant(slot) =
@@ -1602,7 +1619,7 @@ impl Aside {
                         || line_has_passed(line, position);
                     let worded = karaoke_effects && line.worded() && line.words.is_some();
                     let shade = |singing: bool| match (singing, line_has_ended) {
-                        (true, _) if worded => quiet(&theme),
+                        (true, _) if worded || block_singing => quiet(&theme),
                         (true, _) => theme.foreground,
                         (false, true) => quiet(&theme).opacity(PAST),
                         (false, false) => quiet(&theme).opacity(AHEAD),
@@ -1668,19 +1685,45 @@ impl Aside {
                         ..sung
                     };
 
-                    let primary = match (primary_karaoke, line.words.as_ref(), wrapped) {
-                        (true, Some(words), Some(plan)) => karaoke_lane(
-                            plan, line.start, words, position, verse, line.voice, &sung,
-                        )
-                        .into_any_element(),
-                        (_, _, Some(plan)) => {
-                            fixed_lyrics_lane(&plan.text, line.voice, &sung).into_any_element()
-                        }
-                        _ => div()
-                            .child(SharedString::from(line.text.clone()))
+                    let primary =
+                        match (primary_karaoke, block_singing, line.words.as_ref(), wrapped) {
+                            (true, _, Some(words), Some(plan)) => karaoke_lane(
+                                plan, line.start, words, position, verse, line.voice, &sung,
+                            )
                             .into_any_element(),
+                            // the line carries no word times, so its fill is one sweep over the span
+                            // it sings in, paced by the width of its own text
+                            (_, true, _, Some(plan)) => {
+                                let end = line.end.expect("a swept line has an end");
+                                let words = block_words(plan, line.start, end);
+                                karaoke_lane(
+                                    plan, line.start, &words, position, verse, line.voice, &sung,
+                                )
+                                .into_any_element()
+                            }
+                            (_, _, _, Some(plan)) => {
+                                fixed_lyrics_lane(&plan.text, line.voice, &sung).into_any_element()
+                            }
+                            _ => div()
+                                .child(SharedString::from(line.text.clone()))
+                                .into_any_element(),
+                        };
+                    // translations never take part in the lane reveal: they sit under the line
+                    // for as long as the line itself is shown
+                    let backgrounds: Vec<&music::LyricsLane> = line
+                        .secondary
+                        .iter()
+                        .filter(|lane| lane.role.background())
+                        .collect();
+                    let translations: Vec<&music::LyricsLane> = match translated {
+                        true => line
+                            .secondary
+                            .iter()
+                            .filter(|lane| lane.role.translation())
+                            .collect(),
+                        false => Vec::new(),
                     };
-                    let fade = match (line.secondary.is_empty(), active, departing) {
+                    let fade = match (backgrounds.is_empty(), active, departing) {
                         (true, _, _) => None,
                         (_, true, _) => Some(("lane-in", self.arrival, growing)),
                         (_, _, true) => Some(("lane-out", self.departure, animations)),
@@ -1690,7 +1733,7 @@ impl Aside {
                         Some(room) => *room,
                         None => {
                             let room = lanes_room(
-                                &line.secondary,
+                                backgrounds.iter().copied(),
                                 romanization_scripts,
                                 lane_size,
                                 line_height,
@@ -1704,8 +1747,7 @@ impl Aside {
                     // gpui wraps a lane by assuming each glyph sits right of the one before
                     // it, which right-to-left text breaks, so such a lane is measured here
                     let lane_plans = match fade.is_some() {
-                        true => line
-                            .secondary
+                        true => backgrounds
                             .iter()
                             .map(|lane| {
                                 has_right_to_left(&lane.text)
@@ -1721,7 +1763,7 @@ impl Aside {
                     let lanes = fade.zip(room).map(|((tag, take, animated), room)| {
                         let arriving = tag == "lane-in";
                         let group = div().flex().flex_col().gap_1().children(
-                            line.secondary.iter().zip(&lane_plans).map(|(lane, plan)| {
+                            backgrounds.iter().zip(&lane_plans).map(|(lane, plan)| {
                                 let sung_by_end = line
                                     .sung_end()
                                     .is_some_and(|end| secondary_lane_started(lane, end));
@@ -1776,8 +1818,46 @@ impl Aside {
                         .child(primary)
                         .when_some(
                             selected_romanization(&line.romanized, romanization_scripts),
-                            |this, text| this.child(romanized_lyrics_lane(text, lane_size, &theme)),
+                            |this, text| {
+                                // the romanization sings with the line: one fill over the span
+                                // its line sings in, word times or not
+                                let singing = group_karaoke
+                                    && primary_karaoke_visible(line, active, position)
+                                    && line.end.is_some_and(|end| end > line.start);
+                                match singing {
+                                    true => {
+                                        let end = own_sung_end(line).or(line.end);
+                                        this.child(swept_lane(
+                                            text,
+                                            LaneSpan {
+                                                start: line.start,
+                                                end,
+                                                line_passed: line_has_ended,
+                                                position,
+                                            },
+                                            wrap_width,
+                                            window,
+                                            line.voice,
+                                            &sung,
+                                        ))
+                                    }
+                                    false => {
+                                        this.child(romanized_lyrics_lane(text, lane_size, &theme))
+                                    }
+                                }
+                            },
                         )
+                        .children(translations.iter().map(|lane| {
+                            translation_lyrics_lane(
+                                lane,
+                                line_has_ended,
+                                position,
+                                wrap_width,
+                                window,
+                                line.voice,
+                                &sung,
+                            )
+                        }))
                         .children(lanes)
                         .when(depth > 0., |this| {
                             this.layer_scale(1. - (1. - PRESSED) * depth)
@@ -1794,10 +1874,12 @@ impl Aside {
                     let traded = index
                         .checked_sub(1)
                         .is_some_and(|previous| lines[previous].voice != line.voice);
-                    // the romanization and the backing vocals under a line are read after it
+                    // the romanization, the translations and the backing vocals under a line are
+                    // read after it
                     let lanes_spoken = selected_romanization(&line.romanized, romanization_scripts)
                         .into_iter()
-                        .chain(line.secondary.iter().map(|lane| lane.text.clone()))
+                        .chain(translations.iter().map(|lane| lane.text.clone()))
+                        .chain(backgrounds.iter().map(|lane| lane.text.clone()))
                         .filter(|text| !text.is_empty())
                         .collect::<Vec<_>>()
                         .join("\n");
@@ -2669,10 +2751,13 @@ fn fixed_lyrics_lane(rows: &[SharedString], voice: Voice, sung: &Sung) -> Div {
 
 /// One verse drawn the way the sheet draws it at rest, with its karaoke sweep at `position` and
 /// its romanized lane, but without the sheet's pointer handling, drift or growth animations.
+/// `frame` is the width the verse lays out in, which its lanes wrap against.
 pub(crate) fn verse(
     line: &music::LyricsLine,
     look: VerseLook,
     position: std::time::Duration,
+    frame: Pixels,
+    window: &mut Window,
     theme: &ui::Theme,
 ) -> Div {
     let karaoke = look.karaoke && effects();
@@ -2754,8 +2839,46 @@ pub(crate) fn verse(
                 .child(primary)
                 .when_some(
                     selected_romanization(&line.romanized, look.scripts),
-                    |this, text| this.child(romanized_lyrics_lane(text, look.lane, theme)),
-                ),
+                    |this, text| {
+                        let wrap_width =
+                            (frame - look.size * VERSE_SIDE_PADDING * 2.).max(Pixels::ZERO);
+                        // the romanization sings with the line when the group sings in karaoke
+                        let singing = look.translations
+                            && karaoke
+                            && look.active
+                            && line.end.is_some_and(|end| end > line.start);
+                        match singing {
+                            true => this.child(swept_lane(
+                                text,
+                                LaneSpan {
+                                    start: line.start,
+                                    end: own_sung_end(line).or(line.end),
+                                    line_passed: ended,
+                                    position,
+                                },
+                                wrap_width,
+                                window,
+                                line.voice,
+                                &sung,
+                            )),
+                            false => this.child(romanized_lyrics_lane(text, look.lane, theme)),
+                        }
+                    },
+                )
+                .when(look.translations, |this| {
+                    let wrap_width =
+                        (frame - look.size * VERSE_SIDE_PADDING * 2.).max(Pixels::ZERO);
+                    this.children(
+                        line.secondary
+                            .iter()
+                            .filter(|lane| lane.role.translation())
+                            .map(|lane| {
+                                translation_lyrics_lane(
+                                    lane, ended, position, wrap_width, window, line.voice, &sung,
+                                )
+                            }),
+                    )
+                }),
         )
         .when(haze > 0., |this| this.opacity(1. - VEIL * haze))
         .map(|this| match look.size * BLUR * haze {
@@ -3555,6 +3678,150 @@ fn secondary_lane_started(lane: &music::LyricsLane, position: std::time::Duratio
     position >= lane.start
 }
 
+/// A translation drawn under the line it translates. It shows for as long as the line itself
+/// does, unlike a background lane.
+fn translation_lyrics_lane(
+    lane: &music::LyricsLane,
+    line_passed: bool,
+    position: std::time::Duration,
+    wrap_width: Pixels,
+    window: &mut Window,
+    voice: Voice,
+    sung: &Sung,
+) -> gpui::AnyElement {
+    swept_lane(
+        lane.text.clone(),
+        LaneSpan {
+            start: lane.start,
+            end: lane.end,
+            line_passed,
+            position,
+        },
+        wrap_width,
+        window,
+        voice,
+        sung,
+    )
+}
+
+/// The span of sheet time a lane of text sings in, and the moment it is drawn at.
+struct LaneSpan {
+    start: std::time::Duration,
+    end: Option<std::time::Duration>,
+    /// Whether the line the lane sits under is over, which passes the state on to the lane.
+    line_passed: bool,
+    position: std::time::Duration,
+}
+
+/// A lane of text drawn at the lane size, with one karaoke fill for the whole of it, swept over
+/// its span, when the group sings in karaoke. No letter rises, swells or glows on it: the lane
+/// moves as one line, and where it has no span to sweep it sits plain.
+fn swept_lane(
+    text: String,
+    span: LaneSpan,
+    wrap_width: Pixels,
+    window: &mut Window,
+    voice: Voice,
+    sung: &Sung,
+) -> gpui::AnyElement {
+    let theme = &sung.theme;
+    let size = sung.lane;
+    let passed = span.line_passed || span.end.is_some_and(|end| span.position >= end);
+    let singing = span.position >= span.start && span.end.is_none_or(|end| span.position < end);
+    let swept = sung.karaoke
+        && singing
+        && span.end.is_some_and(|end| end > span.start)
+        && wrap_width > px(0.);
+    // the rows the lane wraps into, both for a right-to-left lane, which gpui would wrap
+    // wrong, and for the sweep, which needs the fragments its fill runs through
+    let plan = (swept || has_right_to_left(&text))
+        .then(|| lyrics_wrap_rows(&lyrics_parts(&text, None), size, wrap_width, window))
+        .flatten();
+    let tint = match (swept, singing, passed) {
+        (true, _, _) => quiet(theme),
+        (_, true, _) => theme.foreground,
+        (_, false, true) => quiet(theme).opacity(PAST),
+        (_, false, false) => quiet(theme).opacity(AHEAD),
+    };
+    // a lane holds still while the line above it grows and rises
+    let still = Sung {
+        lift: 1.,
+        glow: false,
+        fit: 1.,
+        size,
+        rise: px(0.),
+        swell: false,
+        ..*sung
+    };
+    let lyrics = match (swept, plan.as_ref()) {
+        (true, Some(plan)) => {
+            let words = block_words(plan, span.start, span.end.expect("a swept lane has an end"));
+            div().text_size(size).text_color(tint).child(karaoke_lane(
+                plan,
+                span.start,
+                &words,
+                span.position,
+                size,
+                voice,
+                &still,
+            ))
+        }
+        (_, Some(plan)) => div()
+            .text_size(size)
+            .text_color(tint)
+            .child(fixed_lyrics_lane(&plan.text, voice, &still)),
+        _ => div()
+            .text_size(size)
+            .text_color(tint)
+            .child(SharedString::from(text)),
+    };
+    div()
+        .flex()
+        .flex_col()
+        .when(hugs_end(voice, sung.mirrored), |this| {
+            this.items_end().text_right()
+        })
+        .child(lyrics)
+        .into_any_element()
+}
+
+/// One slice of the group's span for every fragment of a translation, weighted by the fragment's
+/// width, so the fill runs through the lane as one sweep that ends when the line above it ends.
+fn block_words(
+    plan: &Wrapped,
+    start: std::time::Duration,
+    end: std::time::Duration,
+) -> Vec<music::LyricsWord> {
+    let total = plan
+        .widths
+        .iter()
+        .map(|width| width.as_f32())
+        .sum::<f32>()
+        .max(1.);
+    let span = end.saturating_sub(start);
+    let mut at = start;
+    let mut words: Vec<music::LyricsWord> = plan
+        .fragments
+        .iter()
+        .zip(&plan.widths)
+        .map(|(fragment, width)| {
+            let taken = span.mul_f32(width.as_f32() / total);
+            let word = music::LyricsWord {
+                start: at,
+                end: at + taken,
+                text: fragment.to_string(),
+            };
+            at += taken;
+            word
+        })
+        .collect();
+    // the rounding drift lands on the group's end
+    if let Some(last) = words.last_mut() {
+        last.end = end.max(last.start);
+    }
+    words
+}
+
 fn selected_romanization(
     romanized: &Option<music::RomanizedText>,
     scripts: Option<RomanizationScripts>,
@@ -4144,14 +4411,15 @@ fn sung_line(lines: &[music::LyricsLine], position: std::time::Duration) -> Opti
     }
 }
 
-fn lanes_room(
-    lanes: &[music::LyricsLane],
+fn lanes_room<'a>(
+    lanes: impl IntoIterator<Item = &'a music::LyricsLane>,
     scripts: Option<RomanizationScripts>,
     size: Pixels,
     leading: Pixels,
     width: Pixels,
     window: &mut Window,
 ) -> Pixels {
+    let lanes: Vec<_> = lanes.into_iter().collect();
     let rows = lanes
         .iter()
         .map(|lane| {

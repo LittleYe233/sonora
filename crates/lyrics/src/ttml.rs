@@ -4,7 +4,7 @@ use std::time::Duration;
 use anyhow::{Context as _, Result};
 use roxmltree::{Document, Node};
 
-use music::{Lyrics, LyricsLane, LyricsLine, LyricsWord, Voice};
+use music::{LaneRole, Lyrics, LyricsLane, LyricsLine, LyricsWord, Voice};
 
 const META: &str = "http://www.w3.org/ns/ttml#metadata";
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
@@ -160,6 +160,7 @@ fn lane(span: Node) -> Option<LyricsLane> {
         text,
         romanized: None,
         words: Some(words),
+        role: LaneRole::Background,
     })
 }
 

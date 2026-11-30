@@ -70,7 +70,7 @@ impl LyricsProvider for JellyfinLyrics {
         };
         let lyrics = match wire::synced(&answer) {
             Some(mut lines) => {
-                lrc::normalize(&mut lines);
+                lrc::normalize_grouped(&mut lines);
                 Lyrics::Synced {
                     lines: lines.into(),
                 }

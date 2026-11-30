@@ -5,7 +5,8 @@ use anyhow::Result;
 use async_trait::async_trait;
 use lyrics::lrc;
 use music::{
-    Lyrics, LyricsHit, LyricsLane, LyricsLine, LyricsProvider, LyricsQuery, LyricsWord, Voice,
+    LaneRole, Lyrics, LyricsHit, LyricsLane, LyricsLine, LyricsProvider, LyricsQuery, LyricsWord,
+    Voice,
 };
 use opensubsonic::data::{Agent, Cue, CueLine, StructuredLyrics};
 
@@ -199,7 +200,7 @@ fn sheet(entry: StructuredLyrics) -> Option<Lyrics> {
                 })
                 .collect();
         }
-        lrc::normalize(&mut lines);
+        lrc::normalize_grouped(&mut lines);
         if !lines.is_empty() {
             return Some(Lyrics::Synced {
                 lines: lines.into(),
@@ -310,6 +311,7 @@ fn parse_secondaries(cues: &[&CueLine], offset: f64) -> Vec<LyricsLane> {
             text: cue.value.as_deref().unwrap_or_default().trim().to_owned(),
             romanized: None,
             words: Some(words),
+            role: LaneRole::Background,
         });
     }
     out

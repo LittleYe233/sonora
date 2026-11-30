@@ -259,7 +259,7 @@ fn hit(song: &Song, krc: &str, title: &str) -> Option<LyricsHit> {
         return None;
     }
     let quiet = sheet::instrumental(&lines);
-    lyrics::lrc::normalize(&mut lines);
+    lyrics::lrc::normalize_grouped(&mut lines);
     if lines.is_empty() && !quiet {
         return None;
     }

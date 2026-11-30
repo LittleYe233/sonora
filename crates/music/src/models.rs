@@ -628,6 +628,9 @@ pub struct LyricsLane {
     pub romanized: Option<RomanizedText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<Vec<LyricsWord>>,
+    /// Whether the lane sings behind the line or translates it.
+    #[serde(default, skip_serializing_if = "LaneRole::background")]
+    pub role: LaneRole,
 }
 
 impl LyricsLane {
@@ -641,6 +644,25 @@ impl LyricsLane {
             .and_then(|words| words.iter().rev().find(|word| !word.text.trim().is_empty()))
             .map(|word| word.end.max(word.start).max(self.start))
             .or(self.end)
+    }
+}
+
+/// What a lane under a line holds: vocals sung behind it, or a translation of it written as an
+/// extra stamped line of the sheet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LaneRole {
+    #[default]
+    Background,
+    Translation,
+}
+
+impl LaneRole {
+    pub fn translation(&self) -> bool {
+        matches!(self, Self::Translation)
+    }
+
+    pub fn background(&self) -> bool {
+        matches!(self, Self::Background)
     }
 }
 

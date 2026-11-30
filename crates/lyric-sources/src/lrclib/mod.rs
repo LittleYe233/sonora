@@ -156,7 +156,7 @@ fn filed(text: &str) -> Option<Vec<LyricsLine>> {
             voice: Voice::Lead,
         })
         .collect();
-    lrc::normalize(&mut lines);
+    lrc::normalize_grouped(&mut lines);
     (!lines.is_empty()).then_some(lines)
 }
 

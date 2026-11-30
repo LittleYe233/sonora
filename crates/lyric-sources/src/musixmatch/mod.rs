@@ -191,7 +191,7 @@ fn hit(calls: &Calls) -> Option<LyricsHit> {
             .unwrap_or_default(),
     };
     let mut lines = sung;
-    lrc::normalize(&mut lines);
+    lrc::normalize_grouped(&mut lines);
     if lines.is_empty() && !quiet {
         return None;
     }

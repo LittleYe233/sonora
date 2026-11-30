@@ -36,6 +36,7 @@ impl SettingsView {
             Slot::BlurLyrics,
             Slot::ScrollPlainLyrics,
             Slot::Romanized,
+            Slot::Translated,
             Slot::PanelLyricsSize,
             Slot::FullscreenLyricsSize,
         ]));
@@ -449,6 +450,21 @@ impl SettingsView {
             );
 
         self.row(t!("settings-romanized-lyrics"), action.into_any_element())
+    }
+
+    pub(super) fn translated_lyrics_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.settings.read(cx).translated_lyrics();
+
+        self.row(
+            t!("settings-translation-detection"),
+            Switch::new("translated-lyrics", on)
+                .name(t!("settings-translation-detection"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.settings
+                        .update(cx, |settings, cx| settings.set_translated_lyrics(!on, cx));
+                }))
+                .into_any_element(),
+        )
     }
 }
 

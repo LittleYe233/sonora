@@ -11,10 +11,11 @@ mod shape;
 pub mod sheet;
 pub mod ttml;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::Duration;
 
-use music::{Lyrics, LyricsHit, LyricsLine, LyricsQuery, LyricsWord};
+use music::{Lyrics, LyricsHit, LyricsLane, LyricsLine, LyricsQuery, LyricsWord};
 
 /// The provider that reads a local file's own tags.
 pub const LOCAL: &str = "Local";
@@ -36,6 +37,9 @@ const WORDED: u32 = 400;
 const DRIFTED: u32 = 50;
 const TRUNCATED: u32 = 500;
 const TRUSTED: u32 = 25;
+/// How many of another sheet's translations have to find a line stamped the same before they
+/// are grafted onto the best sheet.
+const MATCHED: f64 = 0.7;
 /// The grade of a full synced sheet, and of one timed word by word when those rank apart.
 const SYNCED_GRADE: u8 = 2;
 const WORDED_GRADE: u8 = 3;
@@ -118,21 +122,88 @@ pub fn rank_with_priority(
 }
 
 pub fn reshape(hits: &mut [LyricsHit]) {
-    let Some(guide) = hits
+    let guide = hits
         .iter()
         .find(|hit| hit.lyrics.synced() && !hit.lyrics.worded())
-        .map(|hit| hit.lyrics.clone())
-    else {
-        return;
-    };
-    for hit in hits
-        .iter_mut()
-        .filter(|hit| hit.lyrics.worded() && hit.trust < TRUSTED && !layered(&hit.lyrics))
-    {
-        if let Some(conformed) = shape::conform(&hit.lyrics, &guide) {
-            hit.lyrics = conformed;
+        .map(|hit| hit.lyrics.clone());
+    if let Some(guide) = guide {
+        for hit in hits
+            .iter_mut()
+            .filter(|hit| hit.lyrics.worded() && hit.trust < TRUSTED && !layered(&hit.lyrics))
+        {
+            if let Some(conformed) = shape::conform(&hit.lyrics, &guide) {
+                hit.lyrics = conformed;
+            }
         }
     }
+    translated(hits);
+}
+
+/// The translations of another sheet grafted onto the best one. A worded sheet the sources build
+/// from timing alone carries no translations of its own, so the plain twin's are matched onto it
+/// by stamp. A twin whose stamps barely line up is left alone rather than misread.
+fn translated(hits: &mut [LyricsHit]) {
+    let Some(shown) = hits.first() else {
+        return;
+    };
+    let Lyrics::Synced { lines: best } = &shown.lyrics else {
+        return;
+    };
+    if best
+        .iter()
+        .any(|line| line.secondary.iter().any(|lane| lane.role.translation()))
+    {
+        return;
+    }
+    let mut graft: Option<(usize, HashMap<Duration, Vec<LyricsLane>>)> = None;
+    for donor in hits
+        .iter()
+        .skip(1)
+        .filter(|hit| hit.lyrics.synced() && carries_translations(&hit.lyrics))
+    {
+        let Lyrics::Synced { lines } = &donor.lyrics else {
+            continue;
+        };
+        let mut by_stamp: HashMap<Duration, Vec<LyricsLane>> = HashMap::new();
+        let mut offered = 0usize;
+        for line in lines.iter() {
+            for lane in line.secondary.iter().filter(|lane| lane.role.translation()) {
+                offered += 1;
+                by_stamp.entry(line.start).or_default().push(lane.clone());
+            }
+        }
+        let matched = best
+            .iter()
+            .filter(|line| by_stamp.contains_key(&line.start))
+            .count();
+        let seated = matched > 0 && (matched as f64) >= MATCHED * offered as f64;
+        if seated && graft.as_ref().is_none_or(|(held, _)| matched > *held) {
+            graft = Some((matched, by_stamp));
+        }
+    }
+    let Some((_, by_stamp)) = graft else {
+        return;
+    };
+    let Some(hit) = hits.first_mut() else {
+        return;
+    };
+    let Lyrics::Synced { lines } = &mut hit.lyrics else {
+        return;
+    };
+    for line in Arc::make_mut(lines) {
+        if let Some(lanes) = by_stamp.get(&line.start) {
+            line.secondary.extend(lanes.iter().cloned());
+        }
+    }
+}
+
+fn carries_translations(lyrics: &Lyrics) -> bool {
+    let Lyrics::Synced { lines } = lyrics else {
+        return false;
+    };
+    lines
+        .iter()
+        .any(|line| line.secondary.iter().any(|lane| lane.role.translation()))
 }
 
 fn layered(lyrics: &Lyrics) -> bool {

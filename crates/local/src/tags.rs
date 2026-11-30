@@ -189,7 +189,7 @@ fn synchronized(path: &Path) -> Option<Vec<LyricsLine>> {
         })
         .min_by_key(|synced| synced.content_type != SyncTextContentType::Lyrics)?;
     let mut lines = sylt_lines(frame.content);
-    lrc::normalize(&mut lines);
+    lrc::normalize_grouped(&mut lines);
     (!lines.is_empty()).then_some(lines)
 }
 

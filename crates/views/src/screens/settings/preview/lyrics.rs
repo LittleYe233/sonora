@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::{Context, Div, Pixels, Render, Window, div};
-use music::{LyricsLine, LyricsWord, RomanizedText, WritingSystem};
+use music::{LaneRole, LyricsLane, LyricsLine, LyricsWord, RomanizedText, WritingSystem};
 use state::{RomanizationScripts, Sonora};
 use ui::{ActiveTheme as _, Theme};
 
@@ -41,6 +41,8 @@ const SAMPLE: [&str; 5] = [
     "settings-lyrics-sample-fifth",
 ];
 const ROMANIZED: &str = "settings-lyrics-sample-romanized";
+/// What the sung line means in another language, shown when translations are on.
+const TRANSLATION: &str = "settings-lyrics-sample-translation";
 
 /// The Lyrics page's preview: the sample lines as Now playing draws them at its text size, over
 /// the ambient field while that is on. It never moves, and the field drifting under it draws only
@@ -55,6 +57,7 @@ struct Look {
     karaoke: bool,
     blur: bool,
     scripts: Option<RomanizationScripts>,
+    translations: bool,
 }
 
 impl LyricsPreview {
@@ -69,7 +72,8 @@ impl LyricsPreview {
 
 impl Render for LyricsPreview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let height = (Layout::of(window, cx).width * ASPECT).round();
+        let layout = Layout::of(window, cx);
+        let height = (layout.width * ASPECT).round();
         let settings = Sonora::global(cx).settings.clone();
         let field = settings.read(cx).ambient().then(|| {
             let cover = self.stage.playing_or_picked(cx).large_cover(cx);
@@ -88,6 +92,7 @@ impl Render for LyricsPreview {
             scripts: settings
                 .romanized_lyrics()
                 .then(|| settings.romanization_scripts()),
+            translations: settings.translated_lyrics(),
         };
         let sizes = verse_sizes(false, settings.fullscreen_lyrics_scale(), &theme);
         let on = settings.lyrics_enabled();
@@ -97,42 +102,61 @@ impl Render for LyricsPreview {
             .h(height)
             .bg(theme.background)
             .children(field)
-            .child(lines(look, sizes, height, &theme))
+            .child(lines(
+                look,
+                sizes,
+                height,
+                layout.width - theme.metrics.inset * 2.,
+                window,
+                &theme,
+            ))
             .when(!on, |sheet| sheet.opacity(super::DIMMED));
 
         super::framed(sheet, cx)
     }
 }
 
+/// Everything the sample verses draw with besides their index: the sample lines, the settings
+/// they follow, the sizes and moment they stand at, and the width they wrap against.
+struct Sample<'a> {
+    lines: Vec<LyricsLine>,
+    look: Look,
+    sizes: (Pixels, Pixels),
+    position: Duration,
+    frame: Pixels,
+    theme: &'a Theme,
+}
+
 /// The sample lines around the one being sung, drawn the way the sheet draws them at the verse
-/// and lane sizes in `sizes`, over the whole of a parent `height` tall. The one being sung starts
-/// at `ANCHOR` of the height whatever the sizes, so a large text size never pushes it out of view.
-fn lines(look: Look, sizes: (Pixels, Pixels), height: Pixels, theme: &Theme) -> Div {
+/// and lane sizes in `sizes`, over the whole of a parent `height` tall, wrapping against `frame`.
+/// The one being sung starts at `ANCHOR` of the height whatever the sizes, so a large text size
+/// never pushes it out of view.
+fn lines(
+    look: Look,
+    sizes: (Pixels, Pixels),
+    height: Pixels,
+    frame: Pixels,
+    window: &mut Window,
+    theme: &Theme,
+) -> Div {
     let lines = sample();
-    let (size, lane) = sizes;
+    let (size, _) = sizes;
     let gap = verse_gap(size);
     let position = lines[SUNG_LINE].start + SUNG.mul_f32(STILL);
-    let verse_at = |index: usize| {
-        let sung = index == SUNG_LINE;
-        let distance = index.abs_diff(SUNG_LINE) as f32;
-        let haze = match look.blur && !sung {
-            true => (distance / AROUND as f32).min(1.).powf(HAZE),
-            false => 0.,
-        };
-        verse(
-            &lines[index],
-            VerseLook {
-                active: sung,
-                size,
-                lane,
-                karaoke: look.karaoke,
-                scripts: look.scripts,
-                haze,
-            },
-            position,
-            theme,
-        )
+    let sample = &Sample {
+        lines,
+        look,
+        sizes,
+        position,
+        frame,
+        theme,
     };
+    let above: Vec<_> = (SUNG_LINE - AROUND..SUNG_LINE)
+        .map(|index| verse_row(index, sample, window))
+        .collect();
+    let below: Vec<_> = (SUNG_LINE..sample.lines.len())
+        .map(|index| verse_row(index, sample, window))
+        .collect();
     let fade = size * VERSE_FADE;
     let anchor = height * ANCHOR;
 
@@ -151,7 +175,7 @@ fn lines(look: Look, sizes: (Pixels, Pixels), height: Pixels, theme: &Theme) -> 
                 .flex()
                 .flex_col()
                 .gap(gap)
-                .children((SUNG_LINE - AROUND..SUNG_LINE).map(verse_at)),
+                .children(above),
         )
         .child(
             div()
@@ -163,11 +187,40 @@ fn lines(look: Look, sizes: (Pixels, Pixels), height: Pixels, theme: &Theme) -> 
                 .flex()
                 .flex_col()
                 .gap(gap)
-                .children((SUNG_LINE..lines.len()).map(verse_at)),
+                .children(below),
         )
 }
 
-/// The sample lines, timed so the third is being sung and the ones before it are over.
+/// One sample verse drawn the way the sheet draws it, the ones before the sung line over and the
+/// ones after it ahead.
+fn verse_row(index: usize, sample: &Sample, window: &mut Window) -> Div {
+    let (size, lane) = sample.sizes;
+    let sung = index == SUNG_LINE;
+    let distance = index.abs_diff(SUNG_LINE) as f32;
+    let haze = match sample.look.blur && !sung {
+        true => (distance / AROUND as f32).min(1.).powf(HAZE),
+        false => 0.,
+    };
+    verse(
+        &sample.lines[index],
+        VerseLook {
+            active: sung,
+            size,
+            lane,
+            karaoke: sample.look.karaoke,
+            scripts: sample.look.scripts,
+            translations: sample.look.translations,
+            haze,
+        },
+        sample.position,
+        sample.frame,
+        window,
+        sample.theme,
+    )
+}
+
+/// The sample lines, timed so the third is being sung and the ones before it are over. The sung
+/// line carries a romanization and a translation, so both settings show what they add.
 fn sample() -> Vec<LyricsLine> {
     SAMPLE
         .iter()
@@ -179,12 +232,27 @@ fn sample() -> Vec<LyricsLine> {
                 text: i18n::lookup(ROMANIZED, None).to_string(),
                 writing_system: WritingSystem::Japanese,
             });
+            let secondary = (index == SUNG_LINE)
+                .then(|| {
+                    let text = i18n::lookup(TRANSLATION, None).to_string();
+                    (!text.is_empty()).then_some(LyricsLane {
+                        start,
+                        end: Some(start + SUNG),
+                        text,
+                        romanized: None,
+                        words: None,
+                        role: LaneRole::Translation,
+                    })
+                })
+                .flatten()
+                .map_or_else(Vec::new, |translation| vec![translation]);
             LyricsLine {
                 start,
                 end: Some(start + SUNG),
                 words: Some(timed(&text, start)),
                 text,
                 romanized,
+                secondary,
                 ..Default::default()
             }
         })

@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::ops::Range;
 use std::time::Duration;
 
-use music::{LyricsLane, LyricsLine, LyricsWord, Voice};
+use music::{LaneRole, LyricsLane, LyricsLine, LyricsWord, Voice};
 
 use super::romanize;
 const HOMOGLYPHS: &[(char, char)] = &[
@@ -93,7 +93,7 @@ pub fn parse(lrc: &str) -> Vec<LyricsLine> {
     if shift != 0 {
         apply_shift(&mut lines, -shift);
     }
-    normalize(&mut lines);
+    normalize_grouped(&mut lines);
     lines
 }
 
@@ -128,6 +128,17 @@ fn apply_shift(lines: &mut [LyricsLine], ms: i64) {
 }
 
 pub fn normalize(lines: &mut Vec<LyricsLine>) {
+    clean(lines, false);
+}
+
+/// `normalize`, and on top of it the LRC convention that lines sharing a stamp are one sung line
+/// plus its translations: every line after the first folds into a translation lane under it,
+/// timed over the group's own span.
+pub fn normalize_grouped(lines: &mut Vec<LyricsLine>) {
+    clean(lines, true);
+}
+
+fn clean(lines: &mut Vec<LyricsLine>, grouped: bool) {
     lines.sort_by_key(|line| line.start);
     close(lines);
     lines.retain(|line| !structural(&line.text));
@@ -161,8 +172,42 @@ pub fn normalize(lines: &mut Vec<LyricsLine>) {
     unwiden(&mut normalized);
     bracket(&mut normalized);
     recapitalize(&mut normalized);
+    if grouped {
+        group_translations(&mut normalized);
+    }
     romanize::apply(&mut normalized);
     *lines = normalized;
+}
+
+/// The lines sharing a start fold into the first of them: their texts become translation lanes
+/// under it, and the group's end is the longest end a member carries past its own start.
+fn group_translations(lines: &mut Vec<LyricsLine>) {
+    let held = |end: Option<Duration>, start: Duration| end.filter(|end| *end > start);
+    let mut grouped: Vec<LyricsLine> = Vec::with_capacity(lines.len());
+    for line in lines.drain(..) {
+        match grouped.last_mut() {
+            Some(previous) if previous.start == line.start => {
+                previous.end = held(previous.end, previous.start).max(held(line.end, line.start));
+                previous.secondary.push(LyricsLane {
+                    start: previous.start,
+                    end: None,
+                    text: line.text,
+                    romanized: None,
+                    words: None,
+                    role: LaneRole::Translation,
+                });
+            }
+            _ => grouped.push(line),
+        }
+    }
+    for line in &mut grouped {
+        for lane in &mut line.secondary {
+            if lane.role == LaneRole::Translation {
+                lane.end = line.end;
+            }
+        }
+    }
+    *lines = grouped;
 }
 
 fn bracket(lines: &mut [LyricsLine]) {
@@ -592,6 +637,7 @@ fn separate_background(line: &mut LyricsLine) {
             text,
             romanized: None,
             words,
+            role: LaneRole::Background,
         });
     }
 
