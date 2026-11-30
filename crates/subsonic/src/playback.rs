@@ -15,7 +15,7 @@ use anyhow::Result;
 use async_trait::async_trait;
 use engine::{self, Fetch, Loudness};
 use music::vault::{Recording, Shelf};
-use music::{PlaybackConfig, PlaybackEvents, PlaybackFactory, Player, Transcode};
+use music::{Encoding, PlaybackConfig, PlaybackEvents, PlaybackFactory, Player, Transcode};
 use serde::{Deserialize, Serialize};
 use sound::aac::Aac;
 use sound::decode::{Decoded, Media};
@@ -82,6 +82,12 @@ struct Facts {
     duration_ms: Option<u64>,
     lufs: Option<f32>,
     peak: Option<f32>,
+    /// How the file is encoded and what the server would convert it to, so a kept track is
+    /// named the same as a fresh one. `default` keeps copies kept before this was recorded.
+    #[serde(default)]
+    encoding: Option<Encoding>,
+    #[serde(default)]
+    transcoded_suffix: Option<String>,
 }
 
 impl From<Details> for Facts {
@@ -90,6 +96,8 @@ impl From<Details> for Facts {
             duration_ms: details.duration.map(|duration| duration.as_millis() as u64),
             lufs: details.loudness.map(|loudness| loudness.lufs),
             peak: details.loudness.and_then(|loudness| loudness.peak),
+            encoding: details.encoding,
+            transcoded_suffix: details.transcoded_suffix,
         }
     }
 }
@@ -116,14 +124,23 @@ impl Subsonic {
             .ok()?;
         let prepared = Prepared::load(&mut stream, None).await.ok()?;
         log::debug!("playback: {id} started from the vault");
-        let details = facts.map_or_else(Details::default, |facts| Details {
+        let mut details = facts.map_or_else(Details::default, |facts| Details {
             duration: facts.duration_ms.map(Duration::from_millis),
             loudness: facts.lufs.map(|lufs| Loudness {
                 lufs,
                 peak: facts.peak,
             }),
             label: None,
+            encoding: facts.encoding,
+            transcoded_suffix: facts.transcoded_suffix,
         });
+        if details.encoding.is_none() {
+            // copies kept before the facts carried the encoding ask the server once for it,
+            // and the row they were kept for is named the same as a fresh one
+            let fresh = self.client.details(id).await;
+            details.encoding = fresh.encoding;
+            details.transcoded_suffix = fresh.transcoded_suffix;
+        }
         Some(Loaded {
             stream,
             details,
@@ -207,6 +224,12 @@ impl Fetch for Subsonic {
 
     fn length(&self, loaded: &Loaded) -> Option<Duration> {
         loaded.details.duration
+    }
+
+    /// What the stream is encoded as: what was asked of the server, then what its answer
+    /// named. A kept copy carries the facts it was kept with.
+    fn encoding(&self, loaded: &Loaded) -> Option<Encoding> {
+        loaded.details.playing_encoding(self.transcode)
     }
 
     fn loudness(&self, loaded: &Loaded) -> Option<Loudness> {

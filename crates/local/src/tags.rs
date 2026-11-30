@@ -62,15 +62,17 @@ pub fn tagged(path: &Path) -> Option<TaggedFile> {
 }
 
 /// How a file is encoded, with the bit depth of a lossless codec or the bit rate of a lossy one.
-/// `None` when the file leaves out the figure its codec is shown with.
+/// A FLAC also carries the average bit rate its stream is heard at. `None` when the file leaves
+/// out the figure its codec is shown with.
 pub fn encoding(tagged: &TaggedFile) -> Option<Encoding> {
     let properties = tagged.properties();
     let depth = properties.bit_depth();
     let kbps = properties.audio_bitrate();
     Some(match tagged.file_type() {
         FileType::Flac => Encoding::Flac {
-            depth: depth?,
-            rate: properties.sample_rate()?,
+            depth: Some(depth?),
+            rate: Some(properties.sample_rate()?),
+            kbps,
         },
         FileType::Wav | FileType::Aiff => Encoding::Pcm { depth: depth? },
         FileType::Mpeg => Encoding::Mp3 { kbps: kbps? },

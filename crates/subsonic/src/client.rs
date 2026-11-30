@@ -12,7 +12,7 @@ use music::escape;
 use music::order;
 use music::smart::SmartPlaylistUpdate;
 use music::{
-    Album, AlbumCatalogue, AlbumDetail, Artist, ArtistProfile, Codec, CoverSize, Genre,
+    Album, AlbumCatalogue, AlbumDetail, Artist, ArtistProfile, Codec, CoverSize, Encoding, Genre,
     GenreDetail, GenreItem, GenreSection, HomeFeed, MediaKind, MusicApi, Playlist, PlaylistDetail,
     RadioSeed, Report, SUGGESTIONS, SavedArtist, SmartPlaylist, SmartRules, Track, Transcode,
     UserProfile, distinct_covers, iso_8601_to_epoch,
@@ -146,6 +146,42 @@ pub struct Details {
     pub loudness: Option<Loudness>,
     /// The artist and title, which a plain download's file is named after.
     pub label: Option<String>,
+    /// How the file the server keeps is encoded, from its suffix and the figures an
+    /// OpenSubsonic server records beside it. `None` when the answer says too little.
+    pub encoding: Option<Encoding>,
+    /// The codec the server would convert the track to for this player, when its player
+    /// settings say so, as the suffix of that conversion, "mp3" or the like.
+    pub transcoded_suffix: Option<String>,
+}
+
+impl Details {
+    /// How what the server sends is encoded. What Sonora asked the server to convert to
+    /// stands first, since that is what arrives; then the conversion the server's own
+    /// player settings hint at, at Sonora's ceiling when one was sent; then the file the
+    /// server keeps. `None` when nothing says enough to name a codec.
+    pub fn playing_encoding(&self, asked: Transcode) -> Option<Encoding> {
+        match asked.codec {
+            Some(Codec::Mp3) => asked.bitrate.map(|kbps| Encoding::Mp3 { kbps }),
+            Some(Codec::Opus) => asked.bitrate.map(|kbps| Encoding::Opus { kbps }),
+            Some(Codec::Aac) => asked.bitrate.map(|kbps| Encoding::Aac { kbps }),
+            None => {
+                match self
+                    .transcoded_suffix
+                    .as_deref()
+                    .map(str::to_ascii_lowercase)
+                    .as_deref()
+                {
+                    Some("mp3") => asked.bitrate.map(|kbps| Encoding::Mp3 { kbps }),
+                    Some("opus") => asked.bitrate.map(|kbps| Encoding::Opus { kbps }),
+                    Some("ogg" | "oga") => asked.bitrate.map(|kbps| Encoding::Vorbis { kbps }),
+                    Some("aac") => asked.bitrate.map(|kbps| Encoding::Aac { kbps }),
+                    // whatever arrives is the file the server keeps
+                    _ if asked.bitrate.is_none() => self.encoding,
+                    _ => None,
+                }
+            }
+        }
+    }
 }
 
 /// The ids a paged listing already holds, so a repeat page tells it apart from fresh rows. Some
@@ -1951,6 +1987,9 @@ impl SubsonicClient {
         let Ok(song) = self.client.get_song(track_id).await else {
             return Details::default();
         };
+        // taken before `replay_gain` moves a field out of the answer
+        let encoding = song_encoding(&song);
+        let transcoded_suffix = song.transcoded_suffix;
         let duration = song
             .duration
             .map(|seconds| Duration::from_secs(u64::try_from(seconds).unwrap_or(0)));
@@ -1972,7 +2011,52 @@ impl SubsonicClient {
             duration,
             loudness,
             label: Some(label),
+            encoding,
+            transcoded_suffix,
         }
+    }
+}
+
+/// How the file the server keeps is encoded, from its suffix and the figures an OpenSubsonic
+/// server such as Navidrome records beside it. A plain Subsonic server names only the suffix
+/// and a bit rate, so a lossless one without a bit depth or a rate is left unnamed rather
+/// than guessed at. `None` when the answer says too little.
+fn song_encoding(song: &Child) -> Option<Encoding> {
+    // a bit rate the server never learned of, which some answers spell as zero
+    let kbps = |kbps: Option<i32>| kbps.filter(|kbps| *kbps > 0).map(|kbps| kbps as u32);
+    // what the stream is heard at: the server's own figure, or the size and the length a
+    // plain answer carries instead
+    let average = || {
+        kbps(song.bit_rate).or_else(|| match (song.size, song.duration) {
+            (Some(bytes), Some(seconds)) if bytes > 0 && seconds > 0 => {
+                (bytes * 8 / seconds / 1000)
+                    .try_into()
+                    .ok()
+                    .filter(|kbps: &u32| *kbps > 0)
+            }
+            _ => None,
+        })
+    };
+    let depth = || song.bit_depth.and_then(|depth| u8::try_from(depth).ok());
+    let rate = || song.sampling_rate.and_then(|rate| u32::try_from(rate).ok());
+    match song.suffix.as_deref()?.to_ascii_lowercase().as_str() {
+        "flac" => Some(Encoding::Flac {
+            depth: depth(),
+            rate: rate(),
+            kbps: average(),
+        }),
+        "alac" => Some(Encoding::Alac { depth: depth()? }),
+        "wav" | "aiff" => Some(Encoding::Pcm { depth: depth()? }),
+        "mp3" => Some(Encoding::Mp3 { kbps: average()? }),
+        "aac" => Some(Encoding::Aac { kbps: average()? }),
+        "opus" => Some(Encoding::Opus { kbps: average()? }),
+        "ogg" | "oga" => Some(Encoding::Vorbis { kbps: average()? }),
+        // an mp4 container holds ALAC when a bit depth names it, and AAC otherwise
+        "m4a" | "mp4" => match song.bit_depth {
+            Some(_) => Some(Encoding::Alac { depth: depth()? }),
+            None => Some(Encoding::Aac { kbps: average()? }),
+        },
+        _ => Some(Encoding::Other),
     }
 }
 
@@ -2319,6 +2403,29 @@ mod tests {
             "getMusicFolders" => {
                 r#""musicFolders": {"musicFolder": [{"id": 9, "name": "Everything"}, {"id": 7, "name": "Classical"}]}"#.to_owned()
             }
+            "getSong" => {
+                let id = target
+                    .split('&')
+                    .find_map(|part| part.strip_prefix("id="))
+                    .unwrap_or_default();
+                match id {
+                    // what an OpenSubsonic server such as Navidrome answers: the suffix,
+                    // the figures beside it and the average bit rate it recorded
+                    "flac-os" => String::from(
+                        r#""song": {"id": "flac-os", "title": "Wish You Were Here", "suffix": "flac", "contentType": "audio/flac", "size": 22325000, "duration": 200, "bitRate": 880, "bitDepth": 16, "samplingRate": 44100, "channelCount": 2}"#,
+                    ),
+                    // what a plain Subsonic server answers: the suffix, the size and the
+                    // length, and no bit rate to speak of
+                    "flac-plain" => String::from(
+                        r#""song": {"id": "flac-plain", "title": "Wish You Were Here", "suffix": "flac", "contentType": "audio/flac", "size": 22325000, "duration": 200}"#,
+                    ),
+                    // a server whose player settings convert the track for this client
+                    "flac-hint" => String::from(
+                        r#""song": {"id": "flac-hint", "title": "Wish You Were Here", "suffix": "flac", "contentType": "audio/flac", "size": 22325000, "duration": 200, "bitRate": 880, "bitDepth": 16, "samplingRate": 44100, "transcodedSuffix": "mp3", "transcodedContentType": "audio/mpeg"}"#,
+                    ),
+                    _ => String::new(),
+                }
+            }
             _ => String::new(),
         };
         let mut whole =
@@ -2463,6 +2570,57 @@ mod tests {
                 "playlists have no scope to carry: {request}"
             );
         }
+    }
+
+    /// What the server says a track is encoded as: an OpenSubsonic answer names the FLAC and
+    /// the figures beside it, a plain one names it from the suffix, the size and the length
+    /// alone, what Sonora asked the server to convert to stands for the encoding, and a
+    /// conversion the server's own player settings hint at takes the ceiling Sonora sent.
+    #[tokio::test]
+    async fn a_song_answer_names_what_the_server_keeps() {
+        let stub = Stub::start().await;
+        let client = stub.client(None);
+
+        let details = client.details("flac-os").await;
+        assert_eq!(
+            details.encoding,
+            Some(Encoding::Flac {
+                depth: Some(16),
+                rate: Some(44_100),
+                kbps: Some(880),
+            })
+        );
+        assert_eq!(
+            details.playing_encoding(Transcode::default()),
+            details.encoding
+        );
+
+        // 22325000 bytes of 200 seconds is 893 kilobits a second
+        let details = client.details("flac-plain").await;
+        assert_eq!(
+            details.encoding,
+            Some(Encoding::Flac {
+                depth: None,
+                rate: None,
+                kbps: Some(893),
+            })
+        );
+
+        let details = client.details("flac-hint").await;
+        assert_eq!(
+            details.playing_encoding(Transcode {
+                codec: None,
+                bitrate: Some(192),
+            }),
+            Some(Encoding::Mp3 { kbps: 192 }),
+        );
+        assert_eq!(
+            details.playing_encoding(Transcode {
+                codec: Some(Codec::Opus),
+                bitrate: Some(192),
+            }),
+            Some(Encoding::Opus { kbps: 192 }),
+        );
     }
 
     /// The API cannot scope getArtist or getTopSongs, so under a chosen library the artist

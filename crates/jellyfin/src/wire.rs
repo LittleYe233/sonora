@@ -214,11 +214,16 @@ impl Item {
             .find(|stream| stream.kind.as_deref() == Some("Audio"))?;
         let kbps = stream.bit_rate.map_or(0, |rate| rate / 1000);
         let depth = stream.bit_depth.unwrap_or(16);
+        let average = stream
+            .bit_rate
+            .map(|rate| rate / 1000)
+            .filter(|kbps| *kbps > 0);
         Some(
             match stream.codec.as_deref()?.to_ascii_lowercase().as_str() {
                 "flac" => Encoding::Flac {
-                    depth,
-                    rate: stream.sample_rate.unwrap_or(44_100),
+                    depth: stream.bit_depth,
+                    rate: stream.sample_rate,
+                    kbps: average,
                 },
                 "alac" => Encoding::Alac { depth },
                 codec if codec.starts_with("pcm") => Encoding::Pcm { depth },

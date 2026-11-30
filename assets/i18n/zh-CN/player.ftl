@@ -85,6 +85,8 @@ play-resume = 继续播放
 signal-path-codec-alac = ALAC
 signal-path-codec-pcm = PCM
 signal-path-codec-other = 其他编解码器
+fullscreen-quality = { $format } · { $quality }
+fullscreen-quality-lossless = { $depth } 位 · { $rate }
 
 # lyrics
 lyrics-title = 歌词

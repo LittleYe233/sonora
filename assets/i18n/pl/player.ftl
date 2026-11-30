@@ -92,6 +92,8 @@ play-resume = Wznów
 signal-path-codec-alac = ALAC
 signal-path-codec-pcm = PCM
 signal-path-codec-other = Inny kodek
+fullscreen-quality = { $format } · { $quality }
+fullscreen-quality-lossless = { $depth } bit · { $rate }
 
 # lyrics
 lyrics-title = Tekst

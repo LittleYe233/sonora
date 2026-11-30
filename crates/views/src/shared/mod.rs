@@ -130,3 +130,70 @@ pub(crate) fn provider_brand(slug: &str, cx: &gpui::App) -> gpui::Hsla {
 pub(crate) fn quiet(theme: &ui::Theme) -> gpui::Hsla {
     theme.foreground.opacity(QUIET)
 }
+
+/// How the Now playing page names the sound of a track: the codec, then the bit rate the
+/// stream comes at, or for a lossless one whose bit rate nothing knows, the depth and rate
+/// it is heard at. "FLAC · 998 kbps", or "FLAC · 24-bit · 96 kHz". `rate_hz` is what the
+/// engine decodes at, which a codec without a rate of its own is shown with. `None` while
+/// nothing says how the track is encoded.
+pub(crate) fn track_quality(
+    encoding: Option<music::Encoding>,
+    rate_hz: u32,
+) -> Option<gpui::SharedString> {
+    // a rate as the rest of the app says it, 44.1 rather than 44.100
+    let khz = |rate_hz: u32| match rate_hz % 1000 {
+        0 => (rate_hz / 1000).to_string(),
+        _ => format!("{:.1}", f64::from(rate_hz) / 1000.),
+    };
+    let lossy = |format: &str, kbps: u32| {
+        Some(i18n::t!(
+            "fullscreen-quality",
+            format = format,
+            quality = i18n::t!("unit-kbps", value = i64::from(kbps)).to_string()
+        ))
+    };
+    let lossless = |format: &str, depth: u8, rate_hz: u32| {
+        Some(i18n::t!(
+            "fullscreen-quality",
+            format = format,
+            quality = i18n::t!(
+                "fullscreen-quality-lossless",
+                depth = i64::from(depth),
+                rate = i18n::t!("unit-khz", value = khz(rate_hz)).to_string()
+            )
+            .to_string()
+        ))
+    };
+    // the codec names are the ones the settings' stream levels spell, and a local codec's
+    // own name comes from the keys the signal path already answers with
+    match encoding {
+        Some(music::Encoding::Flac {
+            kbps: Some(kbps), ..
+        }) => lossy("FLAC", kbps),
+        // a lossless one without a bit rate is named by its depth and rate, falling back to
+        // the rate the engine decodes at when the server said none, and by the rate alone
+        // when even the depth is missing
+        Some(music::Encoding::Flac { depth, rate, .. }) => {
+            let rate = rate.unwrap_or(rate_hz);
+            match depth {
+                Some(depth) => lossless("FLAC", depth, rate),
+                None => Some(i18n::t!(
+                    "fullscreen-quality",
+                    format = "FLAC",
+                    quality = i18n::t!("unit-khz", value = khz(rate)).to_string()
+                )),
+            }
+        }
+        Some(music::Encoding::Alac { depth }) => {
+            lossless(&i18n::t!("signal-path-codec-alac"), depth, rate_hz)
+        }
+        Some(music::Encoding::Pcm { depth }) => {
+            lossless(&i18n::t!("signal-path-codec-pcm"), depth, rate_hz)
+        }
+        Some(music::Encoding::Aac { kbps }) => lossy("AAC", kbps),
+        Some(music::Encoding::Vorbis { kbps }) => lossy("Ogg Vorbis", kbps),
+        Some(music::Encoding::Mp3 { kbps }) => lossy("MP3", kbps),
+        Some(music::Encoding::Opus { kbps }) => lossy("Opus", kbps),
+        Some(music::Encoding::Other) | None => None,
+    }
+}

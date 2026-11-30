@@ -92,6 +92,8 @@ play-resume = Pokračovat
 signal-path-codec-alac = ALAC
 signal-path-codec-pcm = PCM
 signal-path-codec-other = Jiný kodek
+fullscreen-quality = { $format } · { $quality }
+fullscreen-quality-lossless = { $depth } bit · { $rate }
 
 # lyrics
 lyrics-title = Text písně

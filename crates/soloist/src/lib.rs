@@ -34,8 +34,9 @@ pub const QUALITIES: &[Offer] = &[
     Offer {
         quality: Quality::Lossless,
         encoding: Encoding::Flac {
-            depth: 24,
-            rate: 44_100,
+            depth: Some(24),
+            rate: Some(44_100),
+            kbps: None,
         },
         up_to: true,
     },

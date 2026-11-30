@@ -56,16 +56,18 @@ pub(crate) const QUALITIES: &[Offer] = &[
     Offer {
         quality: Quality::HiRes,
         encoding: Encoding::Flac {
-            depth: 24,
-            rate: 192_000,
+            depth: Some(24),
+            rate: Some(192_000),
+            kbps: None,
         },
         up_to: true,
     },
     Offer {
         quality: Quality::Lossless,
         encoding: Encoding::Flac {
-            depth: 16,
-            rate: 44_100,
+            depth: Some(16),
+            rate: Some(44_100),
+            kbps: None,
         },
         up_to: false,
     },

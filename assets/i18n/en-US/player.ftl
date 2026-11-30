@@ -87,6 +87,8 @@ play-resume = Resume
 signal-path-codec-alac = ALAC
 signal-path-codec-pcm = PCM
 signal-path-codec-other = Other codec
+fullscreen-quality = { $format } · { $quality }
+fullscreen-quality-lossless = { $depth }-bit · { $rate }
 
 # lyrics
 lyrics-title = Lyrics

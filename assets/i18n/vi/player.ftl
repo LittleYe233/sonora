@@ -84,6 +84,8 @@ play-resume = Tiếp tục
 signal-path-codec-alac = ALAC
 signal-path-codec-pcm = PCM
 signal-path-codec-other = Codec khác
+fullscreen-quality = { $format } · { $quality }
+fullscreen-quality-lossless = { $depth }-bit · { $rate }
 
 # lyrics
 lyrics-title = Lời bài hát

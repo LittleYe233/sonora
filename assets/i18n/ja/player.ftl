@@ -84,6 +84,8 @@ play-resume = 再開
 signal-path-codec-alac = ALAC
 signal-path-codec-pcm = PCM
 signal-path-codec-other = その他のコーデック
+fullscreen-quality = { $format } · { $quality }
+fullscreen-quality-lossless = { $depth }ビット · { $rate }
 
 # lyrics
 lyrics-title = 歌詞

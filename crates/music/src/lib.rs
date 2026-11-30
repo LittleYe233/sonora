@@ -701,10 +701,14 @@ pub struct Offer {
 /// with its bit rate in kilobits a second.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Encoding {
-    /// FLAC at this bit depth and sample rate in hertz.
+    /// FLAC at this bit depth and sample rate in hertz, with the average bit rate it is heard
+    /// at in kilobits a second when anything knows it: a local file's own figures or what a
+    /// server recorded at its scan. The depth and rate are `None` when all a server said of
+    /// the file was its suffix and bit rate.
     Flac {
-        depth: u8,
-        rate: u32,
+        depth: Option<u8>,
+        rate: Option<u32>,
+        kbps: Option<u32>,
     },
     /// Apple Lossless at this bit depth.
     Alac {
@@ -766,7 +770,11 @@ impl Encoding {
     /// The bits per sample of a lossless encoding, which a lossy one has none of.
     pub fn depth(self) -> Option<u8> {
         match self {
-            Self::Flac { depth, .. } | Self::Alac { depth } | Self::Pcm { depth } => Some(depth),
+            Self::Flac {
+                depth: Some(depth), ..
+            }
+            | Self::Alac { depth }
+            | Self::Pcm { depth } => Some(depth),
             _ => None,
         }
     }

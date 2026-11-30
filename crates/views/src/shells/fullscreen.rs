@@ -775,6 +775,43 @@ impl FullscreenView {
             Some(track) => SharedString::from(track.name.clone()),
             None => t!("player-nothing-playing"),
         };
+        // The line under the artist names what the track sounds like, once the engine has
+        // opened it and said. The line under that names where the track came from, spelled
+        // the way the settings' sources spell it.
+        let quality = self
+            .playback
+            .read(cx)
+            .track_signal()
+            .flatten()
+            .and_then(|signal| shared::track_quality(signal.encoding, signal.rate));
+        let source = track
+            .and_then(|track| track.id.as_deref())
+            .map(|id| {
+                let session = Sonora::global(cx).session.read(cx);
+                let name = session
+                    .provider_for(id)
+                    .map(|provider| provider.name())
+                    .or_else(|| session.provider_name());
+                // An account's own label, as the settings' accounts show it, never a local
+                // folder's.
+                let label = match music::is_local_id(id) {
+                    true => None,
+                    false => session
+                        .providers()
+                        .find(|info| info.active)
+                        .and_then(|info| shared::account_label(&info)),
+                };
+                match (name, label) {
+                    (Some(name), Some(label)) => t!(
+                        "settings-profile-account",
+                        provider = name,
+                        account = label.as_str()
+                    ),
+                    (Some(name), None) => SharedString::from(name),
+                    _ => SharedString::from(""),
+                }
+            })
+            .filter(|source| !source.is_empty());
         let album = track.and_then(|track| track.album_id.clone());
         let opens = album.is_some();
         let explicit = track.is_some_and(|track| track.explicit);
@@ -904,6 +941,24 @@ impl FullscreenView {
                         .on_click(|id, cx| navigate(Destination::Artist(id), cx)),
                     ),
                 )
+            })
+            .when_some(quality, |this, quality| {
+                this.child(info_row(
+                    "fullscreen-quality",
+                    quality,
+                    shadowed,
+                    shadow,
+                    &theme,
+                ))
+            })
+            .when_some(source, |this, source| {
+                this.child(info_row(
+                    "fullscreen-source",
+                    source,
+                    shadowed,
+                    shadow,
+                    &theme,
+                ))
             })
             .children(self.adder(cx))
     }
@@ -2210,6 +2265,29 @@ fn keep<T: Copy + PartialEq + 'static>(
 
 fn presentation_scale(presented: Pixels, layout: Pixels) -> f32 {
     presented.as_f32() / layout.as_f32()
+}
+
+/// A quiet line of the meta under the artist, cut short when it will not fit, announced to
+/// the screen reader by its text. It carries the page's shadow like the title and the artist
+/// do, so it stays legible where a bright visualizer passes behind it.
+fn info_row(
+    id: &'static str,
+    text: SharedString,
+    shadowed: bool,
+    shadow: [TextShadow; 2],
+    theme: &ui::Theme,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Label)
+        .aria_label(text.clone())
+        .min_w_0()
+        .whitespace_nowrap()
+        .text_ellipsis()
+        .text_size(theme.text(Text::Small))
+        .text_color(shared::quiet(theme))
+        .when(shadowed, |this| this.text_shadow(shadow))
+        .child(text)
 }
 
 /// Whether the pointer is over the window, focused or not, so hovering an unfocused player still

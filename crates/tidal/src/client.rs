@@ -48,16 +48,18 @@ pub(crate) const QUALITIES: &[Offer] = &[
     Offer {
         quality: Quality::HiRes,
         encoding: Encoding::Flac {
-            depth: 24,
-            rate: 192_000,
+            depth: Some(24),
+            rate: Some(192_000),
+            kbps: None,
         },
         up_to: true,
     },
     Offer {
         quality: Quality::Lossless,
         encoding: Encoding::Flac {
-            depth: 16,
-            rate: 44_100,
+            depth: Some(16),
+            rate: Some(44_100),
+            kbps: None,
         },
         up_to: false,
     },
@@ -1867,8 +1869,10 @@ fn encoding(answer: &Value, codec: &str) -> Option<Encoding> {
     let codec = codec.to_ascii_lowercase();
     if codec.starts_with("flac") {
         return Some(Encoding::Flac {
-            depth: wire::count(answer, "bitDepth")?,
-            rate: wire::count(answer, "sampleRate")?,
+            depth: wire::count(answer, "bitDepth"),
+            rate: wire::count(answer, "sampleRate"),
+            // the answer names no average bit rate for a FLAC stream
+            kbps: None,
         });
     }
     if codec.starts_with("mp4a") {
@@ -1930,11 +1934,20 @@ mod tests {
         assert_eq!(
             encoding(&answer, "flac"),
             Some(Encoding::Flac {
-                depth: 24,
-                rate: 96_000
+                depth: Some(24),
+                rate: Some(96_000),
+                kbps: None
             })
         );
-        assert_eq!(encoding(&json!({"bitDepth": 16}), "FLAC"), None);
+        // a depth without a rate still names the FLAC, and neither leaves it unnamed
+        assert_eq!(
+            encoding(&json!({"bitDepth": 16}), "FLAC"),
+            Some(Encoding::Flac {
+                depth: Some(16),
+                rate: None,
+                kbps: None
+            })
+        );
     }
 
     #[test]

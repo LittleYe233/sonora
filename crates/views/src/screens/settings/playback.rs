@@ -635,25 +635,30 @@ pub(super) fn encoding_label(offer: &Offer) -> SharedString {
         ),
     };
     match offer.encoding {
-        Encoding::Flac { depth, rate } => {
-            // 44100 reads as 44.1 and 192000 as 192
-            let khz = match rate % 1000 {
-                0 => (rate / 1000).to_string(),
-                _ => format!("{:.1}", f64::from(rate) / 1000.0),
-            };
-            match offer.up_to {
-                true => t!(
-                    "settings-stream-quality-flac-up-to",
-                    depth = i64::from(depth),
-                    rate = khz
-                ),
-                false => t!(
-                    "settings-stream-quality-flac",
-                    depth = i64::from(depth),
-                    rate = khz
-                ),
+        Encoding::Flac { depth, rate, .. } => match depth.zip(rate) {
+            Some((depth, rate)) => {
+                // 44100 reads as 44.1 and 192000 as 192
+                let khz = match rate % 1000 {
+                    0 => (rate / 1000).to_string(),
+                    _ => format!("{:.1}", f64::from(rate) / 1000.0),
+                };
+                match offer.up_to {
+                    true => t!(
+                        "settings-stream-quality-flac-up-to",
+                        depth = i64::from(depth),
+                        rate = khz
+                    ),
+                    false => t!(
+                        "settings-stream-quality-flac",
+                        depth = i64::from(depth),
+                        rate = khz
+                    ),
+                }
             }
-        }
+            // no level Sonora serves misses these, so this stands for an offer of a server
+            // that said nothing of its FLAC beyond the name
+            None => SharedString::from("FLAC"),
+        },
         Encoding::Aac { kbps } => lossy("AAC", kbps),
         Encoding::Vorbis { kbps } => lossy("Ogg Vorbis", kbps),
         Encoding::Mp3 { kbps } => lossy("MP3", kbps),

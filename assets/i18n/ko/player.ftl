@@ -87,6 +87,8 @@ play-resume = 다시 재생
 signal-path-codec-alac = ALAC
 signal-path-codec-pcm = PCM
 signal-path-codec-other = 기타 코덱
+fullscreen-quality = { $format } · { $quality }
+fullscreen-quality-lossless = { $depth }-bit · { $rate }
 
 # lyrics
 lyrics-title = 가사
