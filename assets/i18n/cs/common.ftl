@@ -53,6 +53,16 @@ runtime-seconds = { $seconds } s
 runtime-minutes = { $minutes } min { $seconds } s
 runtime-hours = { $hours } h { $minutes } min
 
+# quality tiers a streaming service names for a track, spelled the way the service does
+format-tier-low = Nízká
+format-tier-high = Vysoká
+format-tier-lossless = Bezztrátová
+format-tier-hi-res = Hi-Res
+format-tier-hi-res-lossless = Hi-Res bezztrátová
+format-tier-lossy = Ztrátová
+format-tier-dolby-audio = Dolby Audio
+format-tier-atmos = Dolby Atmos
+
 # navigation
 nav-history = Nedávné
 nav-home = Domů
@@ -141,6 +151,7 @@ column-date-added = Datum přidání
 column-date-liked = Datum označení
 column-added-by = Přidal
 column-modified = Změněno
+column-format = Formát
 column-length = Délka
 column-plays = Přehrání
 column-name = Název

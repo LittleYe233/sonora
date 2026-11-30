@@ -1432,7 +1432,10 @@ impl MusicApi for JellyfinClient {
         .flatten()
         .collect();
         Ok(HomeFeed {
-            listen_again: recent.into_iter().map(GenreItem::Track).collect(),
+            listen_again: recent
+                .into_iter()
+                .map(|song| GenreItem::Track(Box::new(song)))
+                .collect(),
             quick_picks: Some(picks),
             sections,
         })
@@ -1486,7 +1489,7 @@ impl MusicApi for JellyfinClient {
         let songs: Vec<GenreItem> = songs
             .unwrap_or_default()
             .into_iter()
-            .map(|item| GenreItem::Track(self.covers.track(item)))
+            .map(|item| GenreItem::Track(Box::new(self.covers.track(item))))
             .collect();
         let sections = [
             ("nav-albums".to_owned(), albums),

@@ -98,6 +98,7 @@ pub(crate) async fn artist_tracks(client: &AppleClient, artist_id: &str) -> Resu
                     ("limit", &limit),
                     ("offset", &offset),
                     ("include[songs]", "artists,albums"),
+                    ("extend", "audioVariants"),
                 ],
             )
             .await;

@@ -53,6 +53,16 @@ runtime-seconds = { $seconds }d
 runtime-minutes = { $minutes }m { $seconds }d
 runtime-hours = { $hours }j { $minutes }m
 
+# quality tiers a streaming service names for a track, spelled the way the service does
+format-tier-low = Rendah
+format-tier-high = Tinggi
+format-tier-lossless = Lossless
+format-tier-hi-res = Hi-res
+format-tier-hi-res-lossless = Hi-Res Lossless
+format-tier-lossy = Lossy
+format-tier-dolby-audio = Dolby Audio
+format-tier-atmos = Dolby Atmos
+
 # navigation
 nav-history = Baru diputar
 nav-home = Beranda
@@ -138,6 +148,7 @@ column-date-added = Ditambahkan
 column-date-liked = Tanggal disukai
 column-added-by = Ditambahkan Oleh
 column-modified = Diubah
+column-format = Format
 column-length = Durasi
 column-plays = Pemutaran
 column-name = Nama

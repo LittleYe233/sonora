@@ -152,7 +152,7 @@ pub(crate) fn track_card(
         .hint()
         .when(track.explicit, Card::explicit)
         .menu(CardMenu::opener(
-            Item::Track(track.clone()),
+            Item::Track(Box::new(track.clone())),
             playback.clone(),
         ))
         .when_some(track.pin(), Pinnable::pin)

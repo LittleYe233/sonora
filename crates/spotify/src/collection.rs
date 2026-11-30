@@ -8,7 +8,7 @@ use futures::{Stream, StreamExt as _, TryStreamExt as _, stream};
 use spotifyapis::id::{base62, raw_id};
 use spotifyapis::proto::extended_metadata::ImageSize;
 use spotifyapis::proto::extended_metadata::{
-    Album as AlbumMessage, Artist as ArtistMessage, Track as TrackMessage,
+    Album as AlbumMessage, Artist as ArtistMessage, AudioFile, Track as TrackMessage,
 };
 use spotifyapis::proto::extended_metadata::{MetadataMessage, MetadataPayload};
 use tokio::sync::mpsc;
@@ -373,6 +373,9 @@ pub(super) fn track_from(uri: &str, track: &TrackMessage) -> Track {
         album_id: track.album.as_ref().and_then(|album| base62(album.gid())),
         cover: track.album.as_ref().and_then(cover_url),
         duration: Duration::from_millis(track.duration_ms.unwrap_or_default().max(0) as u64),
+        // the file list is the Vorbis tiers the track streams at, highest last spelled; the
+        // best of them names what the track comes at
+        encoding: track_encoding(&track.file),
         added_at: None,
         added_by: None,
         release_date: track
@@ -441,6 +444,21 @@ pub(crate) fn artists_from(artists: &[ArtistMessage]) -> (String, Vec<ArtistRef>
 
 fn non_empty(value: Option<&str>) -> Option<&str> {
     value.filter(|value| !value.is_empty())
+}
+
+/// The Vorbis tier a track's file list names highest, `320 kbps` first. A list with nothing
+/// this player knows leaves the encoding unnamed rather than guessing at a tier.
+fn track_encoding(files: &[AudioFile]) -> Option<music::Encoding> {
+    let best = [2, 1, 0]
+        .into_iter()
+        .find(|&tier| files.iter().any(|file| file.format == Some(tier)))?;
+    Some(music::Encoding::Vorbis {
+        kbps: match best {
+            0 => 96,
+            1 => 160,
+            _ => 320,
+        },
+    })
 }
 
 fn cover_url(album: &AlbumMessage) -> Option<String> {

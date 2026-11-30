@@ -16,7 +16,8 @@ use tokio::sync::{Semaphore, oneshot};
 
 use crate::snapshot::{Kind, Remembered, Snapshots};
 use crate::{
-    Io, Network, Outcome, Session, SessionEvent, SessionState, Target, Toast, Toasts, join, mosaic,
+    Encodings, Io, Network, Outcome, Session, SessionEvent, SessionState, Target, Toast, Toasts,
+    join, mosaic,
 };
 
 const FATAL: [LibraryPart; 3] = [
@@ -1295,6 +1296,7 @@ pub struct Library {
     shelves: [Held; 2],
     session: Entity<Session>,
     io: Io,
+    encodings: Entity<Encodings>,
     playlist_task: Option<Task<()>>,
     /// Reads the streaming playlists again after one changed elsewhere, without the rest of
     /// the shelf.
@@ -1344,6 +1346,7 @@ impl Library {
     pub fn new(
         session: Entity<Session>,
         io: Io,
+        encodings: Entity<Encodings>,
         cache: storage::Cache,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -1433,6 +1436,22 @@ impl Library {
         })
         .detach();
 
+        // When the cache lands what a listing could not say, the songs that gained a name come
+        // back on screen.
+        cx.observe(&encodings, |this, encodings, cx| {
+            let encodings = encodings.read(cx);
+            let mut named = false;
+            for shelf in [Shelf::Streaming, Shelf::Local] {
+                if let Some(ready) = this.held_mut(shelf).ready_mut() {
+                    named |= encodings.fill(&mut ready.tracks);
+                }
+            }
+            if named {
+                cx.notify();
+            }
+        })
+        .detach();
+
         let mut library = Self {
             shelves: [
                 Held::empty(Shape::Saved),
@@ -1440,6 +1459,7 @@ impl Library {
             ],
             session,
             io,
+            encodings,
             playlist_task: None,
             relisting: None,
             pending_relist: None,
@@ -4145,6 +4165,11 @@ impl Library {
         place(&mut held.state, &mut held.awaited, landed, shelf.fatal());
         if part == LibraryPart::Tracks && held.shape == Shape::Saved {
             held.reapply_edits();
+        }
+        if part == LibraryPart::Tracks {
+            self.encodings.update(cx, |encodings, cx| {
+                encodings.ask_tracks(self.shelves[shelf.slot()].state.tracks(), cx);
+            });
         }
         if arrived {
             self.keep(shelf, Kind::Listed, part, cx);

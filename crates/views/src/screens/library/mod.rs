@@ -35,7 +35,7 @@ use crate::shared::blend::{self, Joined};
 use crate::shared::hero::{HeroMetaStrip, HeroPlayButton, PageHero};
 use crate::shared::pins::Pinned as _;
 use crate::shared::tracks::{
-    self, PlaybackStatus, SONGS_COLUMNS, TrackField, TrackSource, Tracks, playback_status,
+    self, PINNED, PlaybackStatus, SONGS_COLUMNS, TrackField, TrackSource, Tracks, playback_status,
 };
 use crate::shared::{cards, cells, local, page, trouble};
 use albums::{AlbumField, AlbumSource};
@@ -64,7 +64,6 @@ pub enum Section {
     Artists,
 }
 
-const PINNED: [&str; 3] = ["cover", "title", "name"];
 const RECENT: Sort = Sort::Descending;
 
 #[derive(Clone)]
@@ -294,7 +293,7 @@ impl LibraryView {
             .shelved()
             .table(cx.weak_entity());
             let mut delegate = TableDelegate::new(source, width, cx)
-                .with_column_menu(&PINNED)
+                .with_column_menu(PINNED)
                 .with_sort(TrackField::AddedAt, RECENT, cx);
             let (layout, sorting) = stored(Section::Songs, cx);
             delegate.set_layout(layout, cx);
@@ -308,7 +307,7 @@ impl LibraryView {
             let menu = ItemMenu::new(playlist_scrollbar, cx);
             let source = AlbumSource::shelved(library.clone(), playback.clone(), menu);
             let mut delegate = TableDelegate::new(source, width, cx)
-                .with_column_menu(&PINNED)
+                .with_column_menu(PINNED)
                 .with_sort(AlbumField::AddedAt, RECENT, cx);
             let (layout, sorting) = stored(Section::Albums, cx);
             delegate.set_layout(layout, cx);
@@ -320,7 +319,7 @@ impl LibraryView {
         let playlists = cx.new(|cx| {
             let source = PlaylistSource::shelved(library.clone(), playback.clone());
             let mut delegate = TableDelegate::new(source, width, cx)
-                .with_column_menu(&PINNED)
+                .with_column_menu(PINNED)
                 .with_sort(PlaylistField::Modified, RECENT, cx);
             let (layout, sorting) = stored(Section::Playlists, cx);
             delegate.set_layout(layout, cx);
@@ -332,7 +331,7 @@ impl LibraryView {
         let artists = cx.new(|cx| {
             let source = ArtistSource::shelved(library.clone(), playback.clone());
             let mut delegate = TableDelegate::new(source, width, cx)
-                .with_column_menu(&PINNED)
+                .with_column_menu(PINNED)
                 .with_sort(ArtistField::AddedAt, RECENT, cx);
             let (layout, sorting) = stored(Section::Artists, cx);
             delegate.set_layout(layout, cx);

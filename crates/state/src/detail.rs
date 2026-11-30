@@ -170,6 +170,16 @@ impl Detail {
         })
         .detach();
 
+        // When the cache lands what a listing could not say, the rows that gained a name come
+        // back on screen.
+        let encodings = Sonora::global(cx).encodings.clone();
+        cx.observe(&encodings, |this, encodings, cx| {
+            if encodings.read(cx).fill(&mut this.tracks) {
+                cx.notify();
+            }
+        })
+        .detach();
+
         cx.subscribe(&library, |this, library, event, cx| match event {
             LibraryEvent::PlaylistGone(id) if this.id.as_deref() == Some(id.as_str()) => {
                 this.clear();
@@ -386,6 +396,7 @@ impl Detail {
                     }
                     Err(error) => log::warn!("detail: cannot load more playlist tracks: {error:#}"),
                 }
+                this.ask_encodings(cx);
                 cx.notify();
             })
             .ok();
@@ -690,7 +701,14 @@ impl Detail {
             self.playlist = Some(playlist);
         }
         self.tracks.extend(batch.tracks);
+        self.ask_encodings(cx);
         cx.notify();
+    }
+
+    /// Asks the cache to name any track just landed that its listing could not.
+    fn ask_encodings(&mut self, cx: &mut Context<Self>) {
+        let encodings = Sonora::global(cx).encodings.clone();
+        encodings.update(cx, |encodings, cx| encodings.ask_tracks(&self.tracks, cx));
     }
 
     fn known_mosaic(&self, playlist: &Playlist, cx: &Context<Self>) -> Option<String> {
@@ -780,6 +798,7 @@ impl Detail {
             }
         }
         self.loaded = true;
+        self.ask_encodings(cx);
         self.load_more(cx);
     }
 

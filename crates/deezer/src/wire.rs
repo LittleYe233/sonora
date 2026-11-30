@@ -436,7 +436,7 @@ fn card(item: &Value, user_id: &str) -> Option<GenreItem> {
         "album" => album(data).map(GenreItem::Album),
         "playlist" => playlist(data, user_id).map(GenreItem::Playlist),
         "artist" => saved_artist(data).map(GenreItem::Artist),
-        "track" => track(data).map(GenreItem::Track),
+        "track" => track(data).map(|song| GenreItem::Track(Box::new(song))),
         "smarttracklist" => smart_tracklist(data).map(GenreItem::Playlist),
         "flow" => flow(item).map(GenreItem::Playlist),
         "channel" => channel(item).map(GenreItem::Genre),

@@ -649,6 +649,8 @@ pub fn track_from_file(
             album_id,
             cover,
             duration,
+            // the file's own figures, which the scan already read for the duration
+            encoding: tagged.as_ref().and_then(crate::tags::encoding),
             added_at: modified_at(path),
             added_by: None,
             playcount: None,

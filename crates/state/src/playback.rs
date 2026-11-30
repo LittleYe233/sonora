@@ -63,8 +63,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::devices::collection_of;
 use crate::{
-    AppSettings, Devices, Elsewhere, Equalizer, Io, Network, Outcome, QueueKind, QueuePosition,
-    Session, SessionEvent, SessionState, Sonora, Target, Toast, Toasts,
+    AppSettings, Devices, Elsewhere, Encodings, Equalizer, Io, Network, Outcome, QueueKind,
+    QueuePosition, Session, SessionEvent, SessionState, Sonora, Target, Toast, Toasts,
 };
 
 const POSITION_INTERVAL: Duration = Duration::from_millis(500);
@@ -611,6 +611,7 @@ pub struct Playback {
     session: Entity<Session>,
     queue: Entity<Queue>,
     settings: Entity<AppSettings>,
+    encodings: Entity<Encodings>,
     level: f32,
     mute: MuteMemory,
     /// The level the volume slider is being dragged to, heard and shown but not yet saved.
@@ -736,6 +737,7 @@ impl Playback {
         session: Entity<Session>,
         queue: Entity<Queue>,
         settings: Entity<AppSettings>,
+        encodings: Entity<Encodings>,
         equalizer: &Entity<Equalizer>,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -745,6 +747,20 @@ impl Playback {
             this.task = None;
             this.engine = None;
             soloist::stopped()
+        })
+        .detach();
+        // When the cache lands what a listing could not say, the loaded track takes the name
+        // the moment it is there, which is how the Now playing page shows it without waiting
+        // for the engine.
+        cx.observe(&encodings, |this, encodings, cx| {
+            let encodings = encodings.read(cx);
+            let changed = this
+                .track
+                .as_mut()
+                .is_some_and(|track| encodings.fill_track(track));
+            if changed {
+                cx.notify();
+            }
         })
         .detach();
         cx.subscribe(&session, |this, session, event, cx| match event {
@@ -829,6 +845,7 @@ impl Playback {
             session,
             queue,
             settings,
+            encodings,
             level,
             mute: MuteMemory::default(),
             sliding: None,
@@ -1207,12 +1224,45 @@ impl Playback {
     /// Keeps what an engine reported about the sound of track `id`, in place of any older
     /// report for it.
     fn learn_signal(&mut self, id: String, track: TrackSignal, cx: &mut Context<Self>) {
+        if let Some(encoding) = track.encoding {
+            let provider = self
+                .session
+                .read(cx)
+                .provider_for(&id)
+                .map(|provider| provider.name());
+            self.encodings.update(cx, |encodings, cx| {
+                encodings.learn(Some(&id), Some(encoding), provider, cx)
+            });
+        }
         self.signals.retain(|(known, _)| *known != id);
         if self.signals.len() == SIGNALS {
             self.signals.pop_front();
         }
         self.signals.push_back((id, track));
         cx.notify();
+    }
+
+    /// Names the loaded track from the cache, which is how a track whose listing could not
+    /// say how it is encoded is named the moment the cache holds the fact, and asks the cache
+    /// for it when nothing is known yet.
+    fn learn_current(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.track.as_ref().and_then(|track| track.id.clone()) else {
+            return;
+        };
+        let known = self.encodings.read(cx).encoding_of(&id);
+        let mut named = false;
+        if let Some(track) = self.track.as_mut()
+            && track.encoding.is_none()
+            && let Some(encoding) = known
+        {
+            track.encoding = Some(encoding);
+            named = true;
+        }
+        self.encodings
+            .update(cx, |encodings, cx| encodings.ask([id].into_iter(), cx));
+        if named {
+            cx.notify();
+        }
     }
 
     /// Pauses the engine the new track does not belong to, so the two never sound at once.
@@ -1311,6 +1361,7 @@ impl Playback {
         self.resume_at = None;
         self.seek_in_flight = None;
         self.seek_next = None;
+        self.learn_current(cx);
         self.seek_target = None;
         self.intent = Intent::Play;
         self.resume_ready = false;
@@ -2789,6 +2840,7 @@ impl Playback {
         self.clock.reset(at, false);
         self.stored = at;
         self.resume_at = Some(at);
+        self.learn_current(cx);
         self.prepare_resume(cx);
     }
 
@@ -2878,6 +2930,7 @@ impl Playback {
         };
         self.track = Some(track);
         self.resume_at = Some(Duration::ZERO);
+        self.learn_current(cx);
         self.remember(true, cx);
         self.prepare_resume(cx);
     }
@@ -2888,6 +2941,7 @@ impl Playback {
         self.fetch = None;
         self.track = self.playable_next(cx);
         if self.track.is_some() {
+            self.learn_current(cx);
             self.hold(Duration::ZERO, cx);
             self.remember(true, cx);
         }
@@ -3661,6 +3715,7 @@ impl Playback {
             return;
         }
         self.track = Some(fresh);
+        self.learn_current(cx);
         cx.notify();
     }
 

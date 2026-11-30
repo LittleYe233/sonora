@@ -73,6 +73,10 @@ const SCHEMA: &str = "
         added_at INTEGER NOT NULL,
         PRIMARY KEY (provider, track_id)
     );
+    CREATE TABLE IF NOT EXISTS track_encodings (
+        track_id TEXT PRIMARY KEY,
+        encoding TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS downloaded_sets (
         provider TEXT NOT NULL,
         kind TEXT NOT NULL,

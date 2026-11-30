@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use music::{
-    Album, ArtistRef, Genre, GenreItem, GenreSection, Playlist, ReleaseType, SavedArtist, Track,
-    calendar,
+    Album, ArtistRef, Encoding, Genre, GenreItem, GenreSection, Playlist, ReleaseType, SavedArtist,
+    Tier, Track, calendar,
 };
 use serde_json::Value;
 
@@ -157,6 +157,7 @@ pub fn track(wrapper: &Value) -> Option<Track> {
         album_id: album.get("id").and_then(self::id),
         cover: image(text(album, "cover"), COVER),
         duration: Duration::from_secs(number(value, "duration").unwrap_or(0)),
+        encoding: tier(value.get("audioQuality").and_then(Value::as_str)),
         added_at: added(wrapper),
         added_by: None,
         release_date: text(album, "releaseDate").and_then(music::ReleaseDate::parse),
@@ -429,7 +430,7 @@ fn page_card(kind: &str, item: &Value, user_id: &str) -> Option<GenreItem> {
         "MIX_LIST" => mix(item).map(GenreItem::Playlist),
         "TRACK_LIST" => track(item)
             .filter(|track| track.playable)
-            .map(GenreItem::Track),
+            .map(|song| GenreItem::Track(Box::new(song))),
         "ARTIST_LIST" => artist(item).map(GenreItem::Artist),
         _ => None,
     }
@@ -622,6 +623,21 @@ fn atmos_only(value: &Value) -> bool {
                     .iter()
                     .all(|mode| mode.as_str() == Some("DOLBY_ATMOS"))
         })
+}
+
+/// The encoding a track object's `audioQuality` names, as a tier. These are the tiers the
+/// official players badge tracks with, so the app displays what the service's own interface
+/// would; a value Sonora does not know is left blank.
+fn tier(quality: Option<&str>) -> Option<Encoding> {
+    let tier = match quality? {
+        "LOW" => Tier::Low,
+        "HIGH" => Tier::High,
+        "LOSSLESS" => Tier::Lossless,
+        "HI_RES" => Tier::HiRes,
+        "HI_RES_LOSSLESS" => Tier::HiResLossless,
+        _ => return None,
+    };
+    Some(Encoding::Tier(tier))
 }
 
 #[cfg(test)]

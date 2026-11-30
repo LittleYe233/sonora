@@ -53,6 +53,16 @@ runtime-seconds = { $seconds }秒
 runtime-minutes = { $minutes }分{ $seconds }秒
 runtime-hours = { $hours }時間{ $minutes }分
 
+# quality tiers a streaming service names for a track, spelled the way the service does
+format-tier-low = 低
+format-tier-high = 高
+format-tier-lossless = ロスレス
+format-tier-hi-res = ハイレゾ
+format-tier-hi-res-lossless = ハイレゾロスレス
+format-tier-lossy = 非可逆
+format-tier-dolby-audio = ドルビーオーディオ
+format-tier-atmos = ドルビーアトモス
+
 # navigation
 nav-history = 最近再生した曲
 nav-home = ホーム
@@ -138,6 +148,7 @@ column-date-added = 追加日
 column-date-liked = お気に入り登録日
 column-added-by = 追加者
 column-modified = 更新日
+column-format = フォーマット
 column-length = 長さ
 column-plays = 再生数
 column-name = 名前

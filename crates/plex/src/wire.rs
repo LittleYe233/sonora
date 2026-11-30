@@ -2,6 +2,9 @@
 //! and playlists with one shape, so one [`Item`] holds all four and each reader takes the
 //! fields its kind has.
 
+use std::str::FromStr;
+
+use music::Encoding;
 use serde::{Deserialize, Deserializer};
 
 /// Every answer of a media server is one `MediaContainer`.
@@ -94,8 +97,15 @@ pub struct Tag {
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Media {
+    /// The codec every part of this file plays, as `flac` or `mp3`, which the server repeats
+    /// above its parts for readers that never open them.
+    pub audio_codec: Option<String>,
+    /// The average kilobits a second the file is heard at, as the server measured at its scan.
+    pub bitrate: Option<u64>,
+    /// The file's container, as `flac` or `mp4`, which for a bare `flac` file names the codec.
+    pub container: Option<String>,
     #[serde(rename = "Part")]
     pub part: Vec<Part>,
 }
@@ -106,6 +116,8 @@ pub struct Media {
 pub struct Part {
     /// Where the file is served from, on the server.
     pub key: String,
+    /// The file's container, as `flac` or `mp4`, which for a bare `flac` file names the codec.
+    pub container: Option<String>,
     #[serde(rename = "Stream")]
     pub stream: Vec<Stream>,
 }
@@ -117,8 +129,14 @@ pub struct Stream {
     pub id: Option<u64>,
     /// 2 is audio and 4 is lyrics.
     pub stream_type: Option<u32>,
+    /// The audio codec, as `flac` or `mp3`, which only an audio stream names.
+    pub codec: Option<String>,
     /// `lrc` for timed lyrics, `txt` for plain ones.
     pub format: Option<String>,
+    pub bit_depth: Option<u8>,
+    /// Bits a second, a thousandth of which is the average kilobits a second.
+    pub bit_rate: Option<u32>,
+    pub sampling_rate: Option<u32>,
     #[serde(deserialize_with = "number")]
     pub loudness: Option<f32>,
     #[serde(deserialize_with = "number")]
@@ -176,11 +194,16 @@ pub struct Account {
     pub thumb: Option<String>,
 }
 
-/// A number that Plex sometimes writes as a string, as it does for stream measurements.
-fn number<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f32>, D::Error> {
+/// A number that Plex sometimes writes as a string, as it does for stream measurements. The
+/// type it becomes is the field's own: `f32` for the loudness figures, integers for the rest.
+fn number<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: FromStr,
+{
     let value = Option::<serde_json::Value>::deserialize(deserializer)?;
     Ok(match value {
-        Some(serde_json::Value::Number(number)) => number.as_f64().map(|number| number as f32),
+        Some(serde_json::Value::Number(number)) => number.to_string().parse().ok(),
         Some(serde_json::Value::String(text)) => text.trim().parse().ok(),
         _ => None,
     })
@@ -194,5 +217,64 @@ fn flag<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
         Some(serde_json::Value::Number(number)) => number.as_i64().is_some_and(|n| n != 0),
         Some(serde_json::Value::String(text)) => matches!(text.trim(), "1" | "true"),
         _ => false,
+    })
+}
+
+/// The encoding a track's first media answer names, its audio stream's figures included. Plex
+/// spells the codec at three levels: the stream's own is the one the figures belong to, the
+/// media repeats it above the parts, and a part's bare container, for a `flac` or an `mp3`
+/// file, names the codec just as well. `None` only when nothing named either.
+pub(crate) fn encoding(media: &[Media]) -> Option<Encoding> {
+    let media = media.first()?;
+    // The audio stream is stream type 2; another stream that names a codec, such as a second
+    // audio one the server lists beside it, still beats the container alone.
+    let stream = media.part.iter().find_map(|part| {
+        let audio = part
+            .stream
+            .iter()
+            .find(|stream| stream.stream_type == Some(2))
+            .filter(|stream| stream.codec.is_some());
+        audio.or_else(|| part.stream.iter().find(|stream| stream.codec.is_some()))
+    });
+    let depth = stream.and_then(|stream| stream.bit_depth);
+    let rate = stream.and_then(|stream| stream.sampling_rate);
+    // The stream's bit rate counts bits a second and the media's kilobits a second, and the
+    // average counts only above zero, since zero means nobody measured it.
+    let kbps = stream
+        .and_then(|stream| stream.bit_rate)
+        .map(|rate| rate / 1000)
+        .or_else(|| u32::try_from(media.bitrate.unwrap_or(0)).ok())
+        .filter(|kbps| *kbps > 0);
+    let codec = stream
+        .and_then(|stream| stream.codec.as_deref())
+        .or(media.audio_codec.as_deref())
+        .or_else(|| {
+            media
+                .part
+                .first()
+                .and_then(|part| part.container.as_deref())
+        })?
+        .to_ascii_lowercase();
+    Some(match codec.as_str() {
+        "flac" => Encoding::Flac { depth, rate, kbps },
+        "alac" => Encoding::Alac {
+            depth: depth.unwrap_or(16),
+        },
+        codec if codec.starts_with("pcm") => Encoding::Pcm {
+            depth: depth.unwrap_or(16),
+        },
+        "aac" => Encoding::Aac {
+            kbps: kbps.unwrap_or(0),
+        },
+        "vorbis" => Encoding::Vorbis {
+            kbps: kbps.unwrap_or(0),
+        },
+        "mp3" => Encoding::Mp3 {
+            kbps: kbps.unwrap_or(0),
+        },
+        "opus" => Encoding::Opus {
+            kbps: kbps.unwrap_or(0),
+        },
+        _ => Encoding::Other,
     })
 }

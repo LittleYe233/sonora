@@ -33,8 +33,8 @@ use crate::shared::cells;
 use crate::shared::pins::{Pinned as _, origin_tag};
 
 pub(crate) use columns::{
-    HISTORY_COLUMNS, LIBRARY_COLUMNS, SONGS_COLUMNS, TrackField, album_columns, artist_columns,
-    playlist_columns,
+    HISTORY_COLUMNS, LIBRARY_COLUMNS, PINNED, SONGS_COLUMNS, TrackField, album_columns,
+    artist_columns, playlist_columns,
 };
 pub(crate) use sieve::TrackSieve;
 pub(crate) use sort::initial;
@@ -744,6 +744,7 @@ impl TableSource for TrackSource {
             TrackField::PlayedAt => tracks.iter().any(|track| track.added_at.is_some()),
             TrackField::AddedBy => tracks.iter().any(|track| track.added_by.is_some()),
             TrackField::Plays => tracks.iter().any(|track| track.playcount.is_some()),
+            TrackField::Format => tracks.iter().any(|track| track.encoding.is_some()),
             _ => true,
         }
     }
@@ -947,6 +948,10 @@ impl TableSource for TrackSource {
                 detail,
             ),
             TrackField::Duration => cells::length(&cell, track.duration, detail),
+            TrackField::Format => match crate::shared::track_format(track.encoding) {
+                Some(format) => cells::dim(&cell, format, detail),
+                None => cells::blank(&cell),
+            },
             TrackField::Index => cells::blank(&cell),
         }
     }

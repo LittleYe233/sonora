@@ -5,7 +5,7 @@ use gpui::{
 };
 use i18n::t;
 use music::Track;
-use state::{History, HistoryState, Playback, Sonora};
+use state::{AppSettings, History, HistoryState, Playback, Sonora};
 use ui::{
     ActiveTheme as _, Button, Listing as _, Modal, Scrollbar, Scroller, TableDelegate, TableEvent,
     TableState, runtime, table, vacant,
@@ -15,7 +15,10 @@ use crate::chrome::{Searchable, Toolbar, Tooled};
 use crate::shared::blend::Joined;
 use crate::shared::hero::{HeroMetaStrip, PageHero};
 use crate::shared::page;
-use crate::shared::tracks::{HISTORY_COLUMNS, TrackSource, Tracks, drop_picked};
+use crate::shared::tracks::{HISTORY_COLUMNS, PINNED, TrackSource, Tracks, drop_picked};
+
+/// The settings key the history keeps its table layout, sorting and filters under.
+const SECTION: &str = "history";
 
 struct HistoryTracks(Entity<History>);
 
@@ -32,6 +35,7 @@ impl Tracks for HistoryTracks {
 pub(crate) struct HistoryView {
     history: Entity<History>,
     playback: Entity<Playback>,
+    settings: Entity<AppSettings>,
     width: Pixels,
     scrollbar: Entity<Scrollbar>,
     table: Entity<TableState<TrackSource>>,
@@ -48,6 +52,9 @@ impl HistoryView {
     ) -> Self {
         let width = page::bleed_width(window, cx);
         let id = cx.entity_id();
+        let settings = Sonora::global(cx).settings.clone();
+        let saved = settings.read(cx).table(SECTION);
+        let sorting = settings.read(cx).sorting(SECTION);
         let scrollbar = cx.new(|_| Scrollbar::new(ScrollHandle::new()).watching(id));
         let scroll = scrollbar.read(cx).scroll().clone();
         let table = cx.new(|cx| {
@@ -63,7 +70,12 @@ impl HistoryView {
             .with_history(history.clone())
             .with_liked(Sonora::global(cx).library.clone())
             .table(cx.weak_entity());
-            TableState::new(TableDelegate::new(source, width, cx), cx).follow(scroll)
+            // The history keeps its column layout like the rest of the track lists, so a
+            // format column turned on here stays on.
+            let mut delegate = TableDelegate::new(source, width, cx).with_column_menu(PINNED);
+            delegate.set_layout(saved, cx);
+            delegate.set_sorting(sorting.flatten(), cx);
+            TableState::new(delegate, cx).follow(scroll)
         });
 
         let chrome = crate::chrome::Chrome::entity(cx);
@@ -92,7 +104,7 @@ impl HistoryView {
                 page::play_or_toggle(&this.table, &this.playback, *display, cx);
             }
             TableEvent::Removed => drop_picked(&this.table, cx),
-            _ => {}
+            _ => this.persist(cx),
         })
         .detach();
 
@@ -100,6 +112,7 @@ impl HistoryView {
         Self {
             history,
             playback,
+            settings,
             width,
             scrollbar,
             table,
@@ -110,6 +123,17 @@ impl HistoryView {
 
     pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.history.update(cx, |history, cx| history.refresh(cx));
+    }
+
+    /// Keeps the table's layout, sorting and filters under the history's own settings key.
+    fn persist(&mut self, cx: &mut Context<Self>) {
+        page::store(
+            &self.settings.clone(),
+            &self.table.clone(),
+            SECTION,
+            SECTION,
+            cx,
+        );
     }
 
     fn note(&self, cx: &App) -> Option<SharedString> {

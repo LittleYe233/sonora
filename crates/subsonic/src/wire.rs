@@ -1,11 +1,14 @@
 use std::time::Duration;
 
 use music::{
-    Album, ArtistRef, Playlist, ReleaseType, SavedArtist, Track, UserProfile, iso_8601_to_epoch,
+    Album, ArtistRef, Encoding, Playlist, ReleaseType, SavedArtist, Track, UserProfile,
+    iso_8601_to_epoch,
 };
 use opensubsonic::data::{AlbumId3, ArtistId3, Child, ItemDate, ItemGenre, RecordLabel};
 
 pub fn track(song: Child, cover: Option<String>) -> Track {
+    // read before the answer's fields are moved into the model below
+    let encoding = song_encoding(&song);
     // only an OpenSubsonic server names the album's artists, so a plain one leaves this empty
     let (album_artist, _) = artists_of(
         None,
@@ -32,6 +35,7 @@ pub fn track(song: Child, cover: Option<String>) -> Track {
         album_id: song.album_id.filter(|id| !id.is_empty()),
         cover,
         duration: Duration::from_secs(song.duration.unwrap_or(0).max(0) as u64),
+        encoding,
         added_at: iso_8601_to_epoch(song.created.as_deref()),
         release_date: music::ReleaseDate::from_parts(song.year.unwrap_or_default(), 0, 0),
         playcount: song.play_count.map(|count| count as u64),
@@ -208,6 +212,49 @@ pub(crate) fn artists_of(
         }],
     };
     (name, refs)
+}
+
+/// How the file the server keeps is encoded, from its suffix and the figures an OpenSubsonic
+/// server such as Navidrome records beside it. A plain Subsonic server names only the suffix
+/// and a bit rate, so a lossless one without a bit depth or a rate is left unnamed rather
+/// than guessed at. `None` when the answer says too little.
+pub(crate) fn song_encoding(song: &Child) -> Option<Encoding> {
+    // a bit rate the server never learned of, which some answers spell as zero
+    let kbps = |kbps: Option<i32>| kbps.filter(|kbps| *kbps > 0).map(|kbps| kbps as u32);
+    // what the stream is heard at: the server's own figure, or the size and the length a
+    // plain answer carries instead
+    let average = || {
+        kbps(song.bit_rate).or_else(|| match (song.size, song.duration) {
+            (Some(bytes), Some(seconds)) if bytes > 0 && seconds > 0 => {
+                (bytes * 8 / seconds / 1000)
+                    .try_into()
+                    .ok()
+                    .filter(|kbps: &u32| *kbps > 0)
+            }
+            _ => None,
+        })
+    };
+    let depth = || song.bit_depth.and_then(|depth| u8::try_from(depth).ok());
+    let rate = || song.sampling_rate.and_then(|rate| u32::try_from(rate).ok());
+    match song.suffix.as_deref()?.to_ascii_lowercase().as_str() {
+        "flac" => Some(Encoding::Flac {
+            depth: depth(),
+            rate: rate(),
+            kbps: average(),
+        }),
+        "alac" => Some(Encoding::Alac { depth: depth()? }),
+        "wav" | "aiff" => Some(Encoding::Pcm { depth: depth()? }),
+        "mp3" => Some(Encoding::Mp3 { kbps: average()? }),
+        "aac" => Some(Encoding::Aac { kbps: average()? }),
+        "opus" => Some(Encoding::Opus { kbps: average()? }),
+        "ogg" | "oga" => Some(Encoding::Vorbis { kbps: average()? }),
+        // an mp4 container holds ALAC when a bit depth names it, and AAC otherwise
+        "m4a" | "mp4" => match song.bit_depth {
+            Some(_) => Some(Encoding::Alac { depth: depth()? }),
+            None => Some(Encoding::Aac { kbps: average()? }),
+        },
+        _ => Some(Encoding::Other),
+    }
 }
 
 #[cfg(test)]

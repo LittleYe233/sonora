@@ -776,7 +776,11 @@ impl MusicApi for LocalClient {
         if !tracks.is_empty() {
             sections.push(GenreSection {
                 title: "search-songs".to_owned(),
-                items: tracks.into_iter().cloned().map(GenreItem::Track).collect(),
+                items: tracks
+                    .into_iter()
+                    .cloned()
+                    .map(|song| GenreItem::Track(Box::new(song)))
+                    .collect(),
             });
         }
         Ok(GenreDetail { name, sections })
@@ -931,7 +935,7 @@ impl MusicApi for LocalClient {
             .iter()
             .take(10)
             .cloned()
-            .map(GenreItem::Track)
+            .map(|song| GenreItem::Track(Box::new(song)))
             .collect();
 
         Ok(HomeFeed {

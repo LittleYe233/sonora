@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Encoding;
 use crate::ReleaseDate;
 
 /// A size of the same cover that a provider can name without fetching anything.
@@ -117,6 +118,10 @@ pub struct Track {
     pub album_id: Option<String>,
     pub cover: Option<String>,
     pub duration: Duration,
+    /// How the file is encoded, or the quality tier a streaming service names for it, as the
+    /// track's own metadata carried it. `None` when the source said nothing, which a format
+    /// column and the Now playing page leave blank rather than guess at.
+    pub encoding: Option<Encoding>,
     pub added_at: Option<i64>,
     pub added_by: Option<Arc<Contributor>>,
     #[serde(deserialize_with = "crate::calendar::lenient")]
@@ -331,7 +336,9 @@ pub enum GenreItem {
     Playlist(Playlist),
     Album(Album),
     Genre(Genre),
-    Track(Track),
+    /// Boxed, since a track is several times the size of the rest and the enum is moved around
+    /// by the shelf.
+    Track(Box<Track>),
     Artist(SavedArtist),
 }
 

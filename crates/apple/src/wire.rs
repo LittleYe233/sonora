@@ -21,8 +21,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use music::{
-    Album, Artist, ArtistProfile, ArtistRef, PinTarget, PinTargetKind, Playlist, ReleaseType,
-    SavedArtist, Track, calendar,
+    Album, Artist, ArtistProfile, ArtistRef, Encoding, PinTarget, PinTargetKind, Playlist,
+    ReleaseType, SavedArtist, Tier, Track, calendar,
 };
 use serde::Deserialize;
 use serde::de::value::MapAccessDeserializer;
@@ -206,6 +206,10 @@ pub struct Attributes<'a> {
     pub title: Title<'a>,
     #[serde(deserialize_with = "loose")]
     pub loudness: Loudness<'a>,
+    /// The ways the catalog serves the song, such as `lossless` or `dolby-atmos`, asked for
+    /// with `extend=audioVariants`. Only catalog songs carry it.
+    #[serde(deserialize_with = "loose")]
+    pub audio_variants: Vec<Leaf<'a>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -794,6 +798,25 @@ fn number(field: &Leaf) -> u32 {
     field.as_u64().unwrap_or(0).min(u64::from(u32::MAX)) as u32
 }
 
+/// The best way the catalog says it serves a song, read from its `audioVariants` extended
+/// attribute the way the web player's own quality badge picks one. Names this does not know
+/// are ignored, and a song Apple says nothing about carries no encoding.
+fn encoding(variants: &[Leaf<'_>]) -> Option<Encoding> {
+    let named = |name: &str| {
+        variants
+            .iter()
+            .any(|variant| variant.as_str() == Some(name))
+    };
+    match () {
+        _ if named("hi-res-lossless") => Some(Encoding::Tier(Tier::HiResLossless)),
+        _ if named("lossless") => Some(Encoding::Tier(Tier::Lossless)),
+        _ if named("dolby-atmos") => Some(Encoding::Tier(Tier::Atmos)),
+        _ if named("dolby-audio") => Some(Encoding::Tier(Tier::DolbyAudio)),
+        _ if named("lossy-stereo") => Some(Encoding::Tier(Tier::Lossy)),
+        _ => None,
+    }
+}
+
 /// Apple hands out artwork as a template with the size left open. The query string of a
 /// generated cover carries a signature, so only the placeholders are touched.
 pub fn artwork(attributes: &Attributes, size: u32) -> Option<String> {
@@ -1367,6 +1390,7 @@ fn song_as(value: &Resource, id: String, root: &str) -> Option<Track> {
             .map(str::to_owned),
         cover: artwork(attributes, ART),
         duration: Duration::from_millis(attributes.duration_in_millis.as_u64().unwrap_or(0)),
+        encoding: encoding(&attributes.audio_variants),
         added_at: moment(attributes.date_added.as_str()),
         added_by: None,
         release_date: attributes

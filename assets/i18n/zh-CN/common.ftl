@@ -53,6 +53,16 @@ runtime-seconds = { $seconds } 秒
 runtime-minutes = { $minutes } 分 { $seconds } 秒
 runtime-hours = { $hours } 小时 { $minutes } 分
 
+# quality tiers a streaming service names for a track, spelled the way the service does
+format-tier-low = 低
+format-tier-high = 高
+format-tier-lossless = 无损
+format-tier-hi-res = Hi-Res
+format-tier-hi-res-lossless = 高解析度无损
+format-tier-lossy = 有损
+format-tier-dolby-audio = 杜比音频
+format-tier-atmos = 杜比全景声
+
 # navigation
 nav-history = 最近播放
 nav-home = 首页
@@ -138,6 +148,7 @@ column-date-added = 添加日期
 column-date-liked = 收藏日期
 column-added-by = 添加者
 column-modified = 修改时间
+column-format = 格式
 column-length = 时长
 column-plays = 播放次数
 column-name = 名称

@@ -775,15 +775,10 @@ impl FullscreenView {
             Some(track) => SharedString::from(track.name.clone()),
             None => t!("player-nothing-playing"),
         };
-        // The line under the artist names what the track sounds like, once the engine has
-        // opened it and said. The line under that names where the track came from, spelled
-        // the way the settings' sources spell it.
-        let quality = self
-            .playback
-            .read(cx)
-            .track_signal()
-            .flatten()
-            .and_then(|signal| shared::track_quality(signal.encoding, signal.rate));
+        // The line under the artist names the format the track's own metadata carried, which
+        // the cache holds ready before anything has opened. The line under that names where
+        // the track came from, spelled the way the settings' sources spell it.
+        let quality = track.and_then(|track| shared::track_format(track.encoding));
         let source = track
             .and_then(|track| track.id.as_deref())
             .map(|id| {

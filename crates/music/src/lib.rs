@@ -697,6 +697,38 @@ pub struct Offer {
     pub up_to: bool,
 }
 
+/// A quality tier a streaming service names for a track, without figures of its own. Only a
+/// server that keeps the original file spells FLAC or MP3 for certain, so a platform's
+/// interface carries the tier instead and the app displays it as the service spells it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Tier {
+    Low,
+    High,
+    Lossless,
+    HiRes,
+    HiResLossless,
+    Lossy,
+    DolbyAudio,
+    Atmos,
+}
+
+impl Tier {
+    /// The name settings, sorting and the Fluent keys spell the tier by.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::High => "high",
+            Self::Lossless => "lossless",
+            Self::HiRes => "hi-res",
+            Self::HiResLossless => "hi-res-lossless",
+            Self::Lossy => "lossy",
+            Self::DolbyAudio => "dolby-audio",
+            Self::Atmos => "atmos",
+        }
+    }
+}
+
 /// What a stream or a file is encoded as: a lossless encoding with its bit depth, a lossy one
 /// with its bit rate in kilobits a second.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -730,6 +762,10 @@ pub enum Encoding {
     Opus {
         kbps: u32,
     },
+    /// A quality tier the service names itself, `Hi-Res Lossless` or `Dolby Atmos`, without
+    /// figures of its own. Streaming platforms carry this in place of codec facts, since only
+    /// a server that keeps the original file can spell FLAC or MP3 for certain.
+    Tier(Tier),
     /// A codec Sonora has no name for.
     Other,
 }
@@ -776,6 +812,22 @@ impl Encoding {
             | Self::Alac { depth }
             | Self::Pcm { depth } => Some(depth),
             _ => None,
+        }
+    }
+
+    /// The name sorting orders a track's format by. It stays clear of Fluent, so the order is
+    /// the same in every language.
+    pub fn codec(self) -> &'static str {
+        match self {
+            Self::Flac { .. } => "flac",
+            Self::Alac { .. } => "alac",
+            Self::Pcm { .. } => "pcm",
+            Self::Aac { .. } => "aac",
+            Self::Vorbis { .. } => "vorbis",
+            Self::Mp3 { .. } => "mp3",
+            Self::Opus { .. } => "opus",
+            Self::Tier(tier) => tier.id(),
+            Self::Other => "other",
         }
     }
 }

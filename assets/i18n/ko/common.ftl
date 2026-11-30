@@ -53,6 +53,16 @@ runtime-seconds = { $seconds }초
 runtime-minutes = { $minutes }분 { $seconds }초
 runtime-hours = { $hours }시간 { $minutes }분
 
+# quality tiers a streaming service names for a track, spelled the way the service does
+format-tier-low = 낮음
+format-tier-high = 높음
+format-tier-lossless = 무손실(Lossless)
+format-tier-hi-res = 고해상도(Hi-res)
+format-tier-hi-res-lossless = 고해상도 무손실
+format-tier-lossy = 손실
+format-tier-dolby-audio = Dolby Audio
+format-tier-atmos = Dolby Atmos
+
 # navigation
 nav-history = 재생 기록
 nav-home = 홈
@@ -139,6 +149,7 @@ column-date-added = 추가된 날짜
 column-date-liked = 즐겨찾기한 날짜
 column-added-by = 추가한 사용자
 column-modified = 수정일
+column-format = 형식
 column-length = 길이
 column-plays = 재생 수
 column-name = 이름

@@ -1698,7 +1698,7 @@ impl MusicApi for SubsonicClient {
                 .iter()
                 .take(10)
                 .cloned()
-                .map(GenreItem::Track)
+                .map(|song| GenreItem::Track(Box::new(song)))
                 .collect(),
             quick_picks: Some(random.into_iter().take(15).collect()),
             sections,
@@ -1735,7 +1735,10 @@ impl MusicApi for SubsonicClient {
         if !songs.is_empty() {
             sections.push(GenreSection {
                 title: "nav-songs".to_owned(),
-                items: songs.into_iter().map(GenreItem::Track).collect(),
+                items: songs
+                    .into_iter()
+                    .map(|song| GenreItem::Track(Box::new(song)))
+                    .collect(),
             });
         }
         if !artists.is_empty() {
@@ -1988,7 +1991,7 @@ impl SubsonicClient {
             return Details::default();
         };
         // taken before `replay_gain` moves a field out of the answer
-        let encoding = song_encoding(&song);
+        let encoding = wire::song_encoding(&song);
         let transcoded_suffix = song.transcoded_suffix;
         let duration = song
             .duration
@@ -2014,49 +2017,6 @@ impl SubsonicClient {
             encoding,
             transcoded_suffix,
         }
-    }
-}
-
-/// How the file the server keeps is encoded, from its suffix and the figures an OpenSubsonic
-/// server such as Navidrome records beside it. A plain Subsonic server names only the suffix
-/// and a bit rate, so a lossless one without a bit depth or a rate is left unnamed rather
-/// than guessed at. `None` when the answer says too little.
-fn song_encoding(song: &Child) -> Option<Encoding> {
-    // a bit rate the server never learned of, which some answers spell as zero
-    let kbps = |kbps: Option<i32>| kbps.filter(|kbps| *kbps > 0).map(|kbps| kbps as u32);
-    // what the stream is heard at: the server's own figure, or the size and the length a
-    // plain answer carries instead
-    let average = || {
-        kbps(song.bit_rate).or_else(|| match (song.size, song.duration) {
-            (Some(bytes), Some(seconds)) if bytes > 0 && seconds > 0 => {
-                (bytes * 8 / seconds / 1000)
-                    .try_into()
-                    .ok()
-                    .filter(|kbps: &u32| *kbps > 0)
-            }
-            _ => None,
-        })
-    };
-    let depth = || song.bit_depth.and_then(|depth| u8::try_from(depth).ok());
-    let rate = || song.sampling_rate.and_then(|rate| u32::try_from(rate).ok());
-    match song.suffix.as_deref()?.to_ascii_lowercase().as_str() {
-        "flac" => Some(Encoding::Flac {
-            depth: depth(),
-            rate: rate(),
-            kbps: average(),
-        }),
-        "alac" => Some(Encoding::Alac { depth: depth()? }),
-        "wav" | "aiff" => Some(Encoding::Pcm { depth: depth()? }),
-        "mp3" => Some(Encoding::Mp3 { kbps: average()? }),
-        "aac" => Some(Encoding::Aac { kbps: average()? }),
-        "opus" => Some(Encoding::Opus { kbps: average()? }),
-        "ogg" | "oga" => Some(Encoding::Vorbis { kbps: average()? }),
-        // an mp4 container holds ALAC when a bit depth names it, and AAC otherwise
-        "m4a" | "mp4" => match song.bit_depth {
-            Some(_) => Some(Encoding::Alac { depth: depth()? }),
-            None => Some(Encoding::Aac { kbps: average()? }),
-        },
-        _ => Some(Encoding::Other),
     }
 }
 

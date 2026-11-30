@@ -53,6 +53,16 @@ runtime-seconds = { $seconds } с
 runtime-minutes = { $minutes } хв { $seconds } с
 runtime-hours = { $hours } год { $minutes } хв
 
+# quality tiers a streaming service names for a track, spelled the way the service does
+format-tier-low = Низька
+format-tier-high = Висока
+format-tier-lossless = Без втрат
+format-tier-hi-res = Hi-Res
+format-tier-hi-res-lossless = Hi-Res без втрат
+format-tier-lossy = Із втратами
+format-tier-dolby-audio = Dolby Audio
+format-tier-atmos = Dolby Atmos
+
 # navigation
 nav-history = Нещодавні
 nav-home = Головна
@@ -141,6 +151,7 @@ column-date-added = Дата додавання
 column-date-liked = В улюбленому з
 column-added-by = Додав
 column-modified = Змінено
+column-format = Формат
 column-length = Тривалість
 column-plays = Прослуховування
 column-name = Назва

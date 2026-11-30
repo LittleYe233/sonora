@@ -666,6 +666,7 @@ pub(super) fn encoding_label(offer: &Offer) -> SharedString {
         // No service offers these. They name a local file's encoding in the signal path.
         Encoding::Alac { .. } => t!("signal-path-codec-alac"),
         Encoding::Pcm { .. } => t!("signal-path-codec-pcm"),
+        Encoding::Tier(tier) => crate::shared::tier_label(tier),
         Encoding::Other => t!("signal-path-codec-other"),
     }
 }

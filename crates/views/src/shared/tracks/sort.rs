@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 
 use gpui::SharedString;
-use music::{Arrival, Track};
+use music::{Arrival, Encoding, Track};
 
 use super::TrackField;
 use crate::shared::blend::Joined;
@@ -37,6 +37,8 @@ pub(super) fn compare(
             .get(a)
             .map(|track| track.duration)
             .cmp(&tracks.get(b).map(|track| track.duration)),
+        // Only the format orders a row here, whatever bit rate it comes at.
+        TrackField::Format => folded(|track| track.encoding.map_or("", Encoding::codec)),
         TrackField::Index | TrackField::Cover | TrackField::LikedAt => a.cmp(&b),
     }
 }

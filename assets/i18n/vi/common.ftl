@@ -53,6 +53,16 @@ runtime-seconds = { $seconds } giây
 runtime-minutes = { $minutes } phút { $seconds } giây
 runtime-hours = { $hours } giờ { $minutes } phút
 
+# quality tiers a streaming service names for a track, spelled the way the service does
+format-tier-low = Thấp
+format-tier-high = Cao
+format-tier-lossless = Không suy hao
+format-tier-hi-res = Hi-res
+format-tier-hi-res-lossless = Hi-res không suy hao
+format-tier-lossy = Có suy hao
+format-tier-dolby-audio = Dolby Audio
+format-tier-atmos = Dolby Atmos
+
 # navigation
 nav-history = Gần đây
 nav-home = Trang chủ
@@ -138,6 +148,7 @@ column-date-added = Ngày thêm
 column-date-liked = Ngày thích
 column-added-by = Người thêm
 column-modified = Đã sửa đổi
+column-format = Định dạng
 column-length = Thời lượng
 column-plays = Lượt phát
 column-name = Tên

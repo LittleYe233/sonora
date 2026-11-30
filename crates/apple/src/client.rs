@@ -92,6 +92,7 @@ const SONGS_QUERY: &[(&str, &str)] = &[
     ("include[songs]", "artists,albums"),
     ("fields[library-albums]", "dateAdded"),
     ("sort", "-dateAdded"),
+    ("extend", "audioVariants"),
 ];
 const CATALOG_QUERY: &[(&str, &str)] = &[("include", "catalog")];
 const ALBUMS_QUERY: &[(&str, &str)] = &[("include", "catalog,artists"), ALBUM_ARTISTS];
@@ -1095,6 +1096,7 @@ impl AppleClient {
                     ("limit", &limit),
                     ("include[songs]", "artists,albums"),
                     ("include[library-songs]", "catalog,albums,artists"),
+                    ("extend", "audioVariants"),
                 ],
             )
             .await;
@@ -1223,6 +1225,7 @@ impl AppleClient {
             ("limit", limit),
             ("include[songs]", "artists,albums"),
             ALBUM_ARTISTS,
+            ("extend", "audioVariants"),
         ];
         if let Some(genre) = genre {
             query.push(("genre", genre));
@@ -1241,7 +1244,8 @@ impl AppleClient {
                 .flat_map(wire::Relation::rows)
                 .filter_map(|row| match kind {
                     "playlists" => wire::playlist(row).map(GenreItem::Playlist),
-                    "songs" => wire::song(row, &self.root_genre).map(GenreItem::Track),
+                    "songs" => wire::song(row, &self.root_genre)
+                        .map(|song| GenreItem::Track(Box::new(song))),
                     _ => wire::album(row).map(GenreItem::Album),
                 })
                 .collect();
@@ -1267,7 +1271,7 @@ impl AppleClient {
                     ),
                     ("include[songs]", "artists,albums"),
                     ALBUM_ARTISTS,
-                    ("extend", "artistBio,editorialArtwork"),
+                    ("extend", "artistBio,editorialArtwork,audioVariants"),
                 ],
             )
             .await?;
@@ -1408,6 +1412,7 @@ impl MusicApi for AppleClient {
                     ("types", "songs"),
                     ("limit", &limit),
                     ("include[songs]", "artists,albums"),
+                    ("extend", "audioVariants"),
                 ],
             )
             .await?;
@@ -1493,6 +1498,7 @@ impl MusicApi for AppleClient {
                     ("limit", &limit),
                     ("include[songs]", "artists,albums"),
                     ALBUM_ARTISTS,
+                    ("extend", "audioVariants"),
                 ],
             )
             .await;
@@ -1550,7 +1556,10 @@ impl MusicApi for AppleClient {
         let body = self
             .get(
                 &self.catalog(&format!("/songs/{}", escape::component(track_id))),
-                &[("include[songs]", "artists,albums")],
+                &[
+                    ("include[songs]", "artists,albums"),
+                    ("extend", "audioVariants"),
+                ],
             )
             .await?;
         let answered: wire::Answer = wire::answer(&body);
@@ -1655,6 +1664,7 @@ impl MusicApi for AppleClient {
                     ("limit", "30"),
                     ("include[songs]", "artists,albums"),
                     ("types", "songs"),
+                    ("extend", "audioVariants"),
                 ],
             )
             .await?;
@@ -1876,6 +1886,7 @@ impl MusicApi for AppleClient {
                     ALBUM_ARTISTS,
                     ("include[library-songs]", "catalog,artists,albums"),
                     ("include[songs]", "artists,albums"),
+                    ("extend", "audioVariants"),
                 ],
             ),
             false => (
@@ -1883,6 +1894,7 @@ impl MusicApi for AppleClient {
                 vec![
                     ("include", "tracks,artists"),
                     ("include[songs]", "artists,albums"),
+                    ("extend", "audioVariants"),
                 ],
             ),
         };
@@ -2048,6 +2060,7 @@ impl MusicApi for AppleClient {
                 &[
                     ("include[songs]", "artists,albums"),
                     ("include[library-songs]", "catalog,albums,artists"),
+                    ("extend", "audioVariants"),
                 ],
                 None,
             )
@@ -2491,7 +2504,7 @@ fn recent_mix(containers: Vec<GenreItem>, songs: Vec<Track>) -> Vec<GenreItem> {
             GenreItem::Album(album) if played(&album.id) == 1 => songs
                 .iter()
                 .find(|song| song.album_id.as_deref() == Some(album.id.as_str()))
-                .map(|song| GenreItem::Track(song.clone()))
+                .map(|song| GenreItem::Track(Box::new(song.clone())))
                 .unwrap_or(item),
             _ => item,
         })
@@ -2514,7 +2527,7 @@ fn recent_mix(containers: Vec<GenreItem>, songs: Vec<Track>) -> Vec<GenreItem> {
                     .is_none_or(|album| !covered.contains(album))
             })
             .filter(|song| song.id.clone().is_some_and(|id| seen.insert(id)))
-            .map(GenreItem::Track),
+            .map(|song| GenreItem::Track(Box::new(song))),
     );
     mixed
 }

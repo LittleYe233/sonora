@@ -53,6 +53,16 @@ runtime-seconds = { $seconds }s
 runtime-minutes = { $minutes }m { $seconds }s
 runtime-hours = { $hours }h { $minutes }m
 
+# quality tiers a streaming service names for a track, spelled the way the service does
+format-tier-low = Low
+format-tier-high = High
+format-tier-lossless = Lossless
+format-tier-hi-res = Hi-Res
+format-tier-hi-res-lossless = Hi-Res Lossless
+format-tier-lossy = Lossy
+format-tier-dolby-audio = Dolby Audio
+format-tier-atmos = Dolby Atmos
+
 # navigation
 nav-history = Recents
 nav-home = Home
@@ -140,6 +150,7 @@ column-date-added = Date added
 column-date-liked = Date liked
 column-added-by = Added by
 column-modified = Modified
+column-format = Format
 column-length = Length
 column-plays = Plays
 column-name = Name

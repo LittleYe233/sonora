@@ -392,6 +392,7 @@ impl PlexClient {
             album_id: item.parent_rating_key.filter(|id| !id.is_empty()),
             cover,
             duration: Duration::from_millis(item.duration.unwrap_or(0)),
+            encoding: crate::wire::encoding(&item.media),
             added_at: item.added_at,
             added_by: None,
             playcount: item.view_count,
@@ -1349,7 +1350,7 @@ impl MusicApi for PlexClient {
             .into_iter()
             .filter(|item| item.last_viewed_at.is_some())
             .take(10)
-            .map(|item| GenreItem::Track(self.track(item)))
+            .map(|item| GenreItem::Track(Box::new(self.track(item))))
             .collect();
         let played = self
             .ordered(ALBUMS, "lastViewedAt:desc", HOME_ALBUMS)

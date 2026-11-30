@@ -318,7 +318,7 @@ pub(super) async fn cards(
             ExtensionKind::TrackV4 => raw
                 .decode::<spotifyapis::proto::extended_metadata::Track>()
                 .ok()
-                .map(|track| GenreItem::Track(collection::track_from(&uri, &track))),
+                .map(|track| GenreItem::Track(Box::new(collection::track_from(&uri, &track)))),
             ExtensionKind::ListMetadataV2 => uri
                 .strip_prefix("spotify:playlist:")
                 .and_then(|id| playlists::playlist_card(id, raw.decode::<Attributes>().ok()?))

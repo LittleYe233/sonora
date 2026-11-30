@@ -301,7 +301,7 @@ impl Home {
             .filter(|track| track.id.as_deref().is_none_or(|id| !played.contains(id)))
             .take(room)
             .cloned()
-            .map(GenreItem::Track)
+            .map(|song| GenreItem::Track(Box::new(song)))
             .collect();
         quick_picks.extend(picks);
         quick_picks.truncate(PICKS_LIMIT);

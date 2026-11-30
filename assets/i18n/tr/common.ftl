@@ -53,6 +53,16 @@ runtime-seconds = { $seconds } sn
 runtime-minutes = { $minutes } dk { $seconds } sn
 runtime-hours = { $hours } sa { $minutes } dk
 
+# quality tiers a streaming service names for a track, spelled the way the service does
+format-tier-low = Düşük
+format-tier-high = Yüksek
+format-tier-lossless = Kayıpsız
+format-tier-hi-res = Hi-res
+format-tier-hi-res-lossless = Hi-Res kayıpsız
+format-tier-lossy = Kayıplı
+format-tier-dolby-audio = Dolby Audio
+format-tier-atmos = Dolby Atmos
+
 # navigation
 nav-history = Son çalınanlar
 nav-home = Ana sayfa
@@ -139,6 +149,7 @@ column-date-added = Eklenme tarihi
 column-date-liked = Beğenilme tarihi
 column-added-by = Ekleyen
 column-modified = Değiştirilme
+column-format = Biçim
 column-length = Süre
 column-plays = Dinlenme
 column-name = Ad

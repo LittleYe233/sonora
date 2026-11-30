@@ -7,6 +7,7 @@ mod devices;
 mod discord;
 mod downloads;
 mod drm;
+mod encodings;
 mod equalizer;
 mod genre;
 mod history;
@@ -55,6 +56,7 @@ pub use downloads::{
     Active, Downloads, DownloadsChanged, Pending, Progress, Remaining, Subject, downloaded,
 };
 pub use drm::{CdmState, Drm};
+pub use encodings::Encodings;
 pub use equalizer::{DeviceRule, Equalizer, RuleDevice, Sound};
 pub use genre::{GenreDetails, Genres};
 pub use history::{History, HistoryState};
@@ -232,6 +234,7 @@ pub struct Sonora {
     pub devices: Entity<Devices>,
     pub downloads: Entity<Downloads>,
     pub drm: Entity<Drm>,
+    pub encodings: Entity<Encodings>,
     pub soloist: Entity<Soloist>,
     pub equalizer: Entity<Equalizer>,
     pub library: Entity<Library>,
@@ -292,16 +295,20 @@ pub fn init(
         })
         .detach();
     });
+    let encodings = cx.new(|_| Encodings::new(database.clone()));
     // A toast can carry an Undo that acts on the account it was shown for, so no such toast
     // outlives it. A plain one stays, since the sign-out can be what it explains.
-    cx.subscribe(&session, |_, event, cx| {
+    let known = encodings.clone();
+    cx.subscribe(&session, move |_, event, cx| {
         if let SessionEvent::SignedOut = event {
             Toasts::clear_account(cx);
+            known.update(cx, Encodings::clear);
         }
     })
     .detach();
     let cache = storage::Cache::standard();
-    let library = cx.new(|cx| Library::new(session.clone(), io.clone(), cache, cx));
+    let library =
+        cx.new(|cx| Library::new(session.clone(), io.clone(), encodings.clone(), cache, cx));
     let queue = cx.new(|cx| Queue::new(session.clone(), settings.clone(), cx));
     // Playback starts no engine until a provider is up, so the saved device is handed over
     // before any stream opens.
@@ -311,6 +318,7 @@ pub fn init(
             session.clone(),
             queue.clone(),
             settings.clone(),
+            encodings.clone(),
             &equalizer,
             cx,
         )
@@ -343,6 +351,7 @@ pub fn init(
         History::new(
             session.clone(),
             playback.clone(),
+            encodings.clone(),
             database.clone(),
             io.clone(),
             cx,
@@ -447,6 +456,7 @@ pub fn init(
         devices,
         downloads,
         drm,
+        encodings,
         soloist,
         equalizer,
         library,

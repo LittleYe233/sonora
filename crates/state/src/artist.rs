@@ -4,7 +4,7 @@ use gpui::{Context, Entity, EventEmitter, Task};
 use music::{Album, Artist, ArtistCatalogue, Track};
 use tokio::task::AbortHandle;
 
-use crate::{Io, Library, LibraryEvent, Session, SessionEvent, join};
+use crate::{Io, Library, LibraryEvent, Session, SessionEvent, Sonora, join};
 
 /// Signals that a local artist no longer has a page after the library changes.
 pub enum ArtistDetailEvent {
@@ -70,6 +70,21 @@ impl ArtistDetail {
                 .top_tracks
                 .retain(|track| !track.id.as_ref().is_some_and(|id| ids.contains(id)));
             if artist.top_tracks.len() != before {
+                cx.notify();
+            }
+        })
+        .detach();
+
+        // When the cache lands what a listing could not say, the popular tracks that gained a
+        // name come back on screen.
+        let encodings = Sonora::global(cx).encodings.clone();
+        cx.observe(&encodings, |this, encodings, cx| {
+            let encodings = encodings.read(cx);
+            let named = this
+                .artist
+                .as_mut()
+                .is_some_and(|artist| encodings.fill(&mut Arc::make_mut(artist).top_tracks));
+            if named {
                 cx.notify();
             }
         })
@@ -241,7 +256,7 @@ impl ArtistDetail {
             return;
         };
         if let Some(catalogue) = catalog.peek_artist_catalogue(id) {
-            self.absorb(&catalogue);
+            self.absorb(&catalogue, cx);
             return;
         }
 
@@ -259,7 +274,7 @@ impl ArtistDetail {
                 if this
                     .update(cx, |this, cx| {
                         if this.id.as_deref() == Some(id.as_str()) {
-                            this.absorb(&batch);
+                            this.absorb(&batch, cx);
                             cx.notify();
                         }
                     })
@@ -278,7 +293,7 @@ impl ArtistDetail {
                 this.filling = false;
                 this.filling_request = None;
                 match filled {
-                    Ok(catalogue) => this.absorb(&catalogue),
+                    Ok(catalogue) => this.absorb(&catalogue, cx),
                     Err(error) => log::warn!("artist: cannot fill the page: {error:#}"),
                 }
                 cx.notify();
@@ -289,7 +304,7 @@ impl ArtistDetail {
 
     /// Puts the catalogue over the overview. Every list replaces what the overview carried,
     /// and an empty one leaves that part of the page alone.
-    fn absorb(&mut self, catalogue: &ArtistCatalogue) {
+    fn absorb(&mut self, catalogue: &ArtistCatalogue, cx: &mut Context<Self>) {
         let Some(artist) = self.artist.as_mut() else {
             return;
         };
@@ -306,6 +321,10 @@ impl ArtistDetail {
         if !catalogue.appears_on.is_empty() {
             self.appears_on = catalogue.appears_on.clone();
         }
+        let encodings = Sonora::global(cx).encodings.clone();
+        encodings.update(cx, |encodings, cx| {
+            encodings.ask_tracks(&artist.top_tracks, cx)
+        });
     }
 
     fn clear(&mut self) {

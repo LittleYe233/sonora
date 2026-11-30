@@ -34,7 +34,9 @@ pub(crate) enum Item {
     Album(Album),
     Playlist(Playlist),
     Artist(SavedArtist),
-    Track(Track),
+    /// Boxed, since a track is several times the size of the rest and the menu hauls the item
+    /// around by clone.
+    Track(Box<Track>),
 }
 
 impl Item {

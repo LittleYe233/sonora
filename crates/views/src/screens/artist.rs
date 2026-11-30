@@ -34,7 +34,9 @@ use crate::shared::menus::{ItemMenu, artist_menu};
 use crate::shared::page;
 use crate::shared::picks::{Picks, Shape};
 use crate::shared::shelves::{Rail, RailSpec};
-use crate::shared::tracks::{PlaybackStatus, TrackSource, Tracks, drop_picked, playback_status};
+use crate::shared::tracks::{
+    PINNED, PlaybackStatus, TrackSource, Tracks, drop_picked, playback_status,
+};
 use crate::shared::trouble;
 
 const SECTION: &str = "artist";
@@ -203,7 +205,9 @@ impl ArtistView {
             .with_liked(Sonora::global(cx).library.clone())
             .with_artist(detail.clone());
             let source = source.table(cx.weak_entity());
-            let mut delegate = TableDelegate::new(source, width, cx);
+            // The popular tracks carry a column menu like every other track list, so the
+            // listener turns the format column on here too.
+            let mut delegate = TableDelegate::new(source, width, cx).with_column_menu(PINNED);
             delegate.set_layout(saved, cx);
             delegate.set_limit(Some(LISTED), cx);
             delegate.set_sorting(sorting.flatten(), cx);

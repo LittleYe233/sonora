@@ -313,7 +313,9 @@ fn source(rate_hz: u32, encoding: Option<Encoding>) -> SharedString {
             | Encoding::Pcm { depth },
         ) => Some(t!("settings-signal-bits", depth = i64::from(depth))),
         // a FLAC whose depth no server said stands by its rate alone, like the rest
-        Some(Encoding::Flac { .. }) | Some(Encoding::Other) | None => None,
+        Some(Encoding::Flac { .. }) | Some(Encoding::Tier(_)) | Some(Encoding::Other) | None => {
+            None
+        }
     };
     match quality {
         Some(quality) => t!(

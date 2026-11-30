@@ -53,6 +53,16 @@ runtime-seconds = { $seconds } s
 runtime-minutes = { $minutes } min { $seconds } s
 runtime-hours = { $hours } orë { $minutes } min
 
+# quality tiers a streaming service names for a track, spelled the way the service does
+format-tier-low = E ulët
+format-tier-high = E lartë
+format-tier-lossless = Pa humbje
+format-tier-hi-res = Hi-res
+format-tier-hi-res-lossless = Hi-Res pa humbje
+format-tier-lossy = Me humbje
+format-tier-dolby-audio = Dolby Audio
+format-tier-atmos = Dolby Atmos
+
 # navigation
 nav-history = Të fundit
 nav-home = Kryefaqja
@@ -139,6 +149,7 @@ column-date-added = Data e shtimit
 column-date-liked = Data e pëlqimit
 column-added-by = Shtuar nga
 column-modified = Ndryshuar
+column-format = Formati
 column-length = Kohëzgjatja
 column-plays = Luajtje
 column-name = Emri

@@ -210,7 +210,7 @@ fn tracks(shelf: &Value) -> Vec<Track> {
     items(shelf)
         .into_iter()
         .filter_map(|item| match item {
-            GenreItem::Track(track) => Some(track),
+            GenreItem::Track(track) => Some(*track),
             _ => None,
         })
         .collect()
@@ -316,7 +316,10 @@ fn item(node: &Value, index: usize) -> Option<GenreItem> {
     }
 
     let source = parse::list_item_track(node).or_else(|| track(node))?;
-    Some(GenreItem::Track(wire::track(source, index as u32)))
+    Some(GenreItem::Track(Box::new(wire::track(
+        source,
+        index as u32,
+    ))))
 }
 
 /// The artists under a song or video card. A channel with a page comes as a link; one without,

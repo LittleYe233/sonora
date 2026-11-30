@@ -10,7 +10,8 @@ use storage::Database;
 
 use crate::playback::PlaybackEvent;
 use crate::{
-    Io, Outcome, Playback, Session, SessionEvent, SessionState, Toast, Toasts, Whence, join,
+    Encodings, Io, Outcome, Playback, Session, SessionEvent, SessionState, Toast, Toasts, Whence,
+    join,
 };
 
 /// How many plays of one account the history keeps, on disk and in the list.
@@ -245,6 +246,7 @@ struct Removal {
 pub struct History {
     session: Entity<Session>,
     playback: Entity<Playback>,
+    encodings: Entity<Encodings>,
     store: Store,
     io: Io,
     state: HistoryState,
@@ -268,6 +270,7 @@ impl History {
     pub fn new(
         session: Entity<Session>,
         playback: Entity<Playback>,
+        encodings: Entity<Encodings>,
         database: Database,
         io: Io,
         cx: &mut Context<Self>,
@@ -286,9 +289,13 @@ impl History {
         })
         .detach();
 
+        // When the cache lands what a play could not say — a play keeps no encoding of its
+        // own — the row it belongs to comes back named.
+        let known = encodings.clone();
         let mut history = Self {
             session,
             playback,
+            encodings,
             store: Store::new(database),
             io,
             state: HistoryState::Ready,
@@ -302,6 +309,14 @@ impl History {
             removal_toast: None,
             era: 0,
         };
+        // When the cache lands what a play could not say — a play keeps no encoding of its
+        // own — the row it belongs to comes back named.
+        cx.observe(&known, |this, known, cx| {
+            if known.read(cx).fill(&mut this.tracks) {
+                cx.notify();
+            }
+        })
+        .detach();
         history.refresh(cx);
         history
     }
@@ -544,6 +559,8 @@ impl History {
                         dedupe(&mut plays);
                         this.tracks = merge_recent(recent, plays, LOCAL_LIMIT);
                         this.state = HistoryState::Ready;
+                        this.encodings
+                            .update(cx, |encodings, cx| encodings.ask_tracks(&this.tracks, cx));
                     }
                     Err(error) => {
                         log::warn!("history: cannot load plays: {error:#}");
