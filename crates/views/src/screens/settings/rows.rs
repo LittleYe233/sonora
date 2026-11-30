@@ -34,6 +34,7 @@ const CHIP_EDGE: f32 = 0.55;
 /// tall, with no inset, so labels line up with group headings. The label is text in the
 /// accessibility tree and the marks are images named by their words, but nothing ties them to
 /// the control, so the caller names a switch, picker or segmented control after the row as well.
+/// The label ends in an ellipsis when it does not fit, unless the row is asked to wrap.
 #[derive(IntoElement)]
 pub(crate) struct Row {
     title: SharedString,
@@ -43,6 +44,7 @@ pub(crate) struct Row {
     control: AnyElement,
     disabled: bool,
     yielding: bool,
+    wrapping: bool,
 }
 
 impl Row {
@@ -55,6 +57,7 @@ impl Row {
             control,
             disabled: false,
             yielding: false,
+            wrapping: false,
         }
     }
 
@@ -62,6 +65,13 @@ impl Row {
     /// narrowed while a cut label says nothing.
     pub(crate) fn yielding(mut self) -> Self {
         self.yielding = true;
+        self
+    }
+
+    /// Lets the label wrap onto following lines instead of ending in an ellipsis, for a row
+    /// whose words must always be read whole, such as the running version.
+    pub(crate) fn wrapping(mut self) -> Self {
+        self.wrapping = true;
         self
     }
 
@@ -102,6 +112,7 @@ impl RenderOnce for Row {
             control,
             disabled,
             yielding,
+            wrapping,
         } = self;
         let theme = *cx.theme();
         let info = detail.map(|detail| {
@@ -151,7 +162,10 @@ impl RenderOnce for Row {
                                     title.clone(),
                                 )
                                 .min_w_0()
-                                .truncate(),
+                                .map(|this| match wrapping {
+                                    true => this,
+                                    false => this.truncate(),
+                                }),
                             )
                             .children(info),
                     )

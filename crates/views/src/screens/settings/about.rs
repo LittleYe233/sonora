@@ -80,7 +80,8 @@ impl SettingsView {
     }
 
     /// The version row: the build running, which for a nightly also names its commit, what
-    /// the last look for updates found, and the button that looks again now.
+    /// the last look for updates found, and the button that looks again now. The version
+    /// always shows whole, wrapping onto following lines when the row is too narrow.
     pub(super) fn version_row(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let version: SharedString = match state::commit() {
             Some(commit) => t!(
@@ -153,6 +154,7 @@ impl SettingsView {
             t!("settings-version-title", version = version.as_ref()),
             check.into_any_element(),
         )
+        .wrapping()
         .status(status)
         .into_any_element()
     }
