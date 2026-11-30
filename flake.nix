@@ -99,6 +99,20 @@
       nightly = lib.optionalAttrs (builtins.pathExists ./packaging/nix/nightly.json) (
         lib.importJSON ./packaging/nix/nightly.json
       );
+
+      # Personal builds stamp the last commit into the version:
+      # <base>-local.<UTC time>+<short sha>. Nix only knows git metadata when the flake is
+      # evaluated from a git checkout; a dirty tree keeps the base commit's rev, so the stamp
+      # names the commit the tree started from. Without git metadata the stamp is empty and the
+      # package keeps the plain Cargo.toml version.
+      localStamp =
+        let
+          stamp = builtins.replaceStrings [ "-" ":" "T" "Z" ] [ "" "" "" "" ] (self.lastModifiedDate or "");
+          short = lib.removeSuffix "-dirty" (self.dirtyShortRev or self.shortRev or "");
+        in
+        if stamp == "" || short == "" then "" else "-local.${stamp}+${short}";
+      commit = nightly.commit or self.dirtyRev or self.rev or "";
+
       toolchainChannel = (lib.importTOML ./rust-toolchain.toml).toolchain.channel;
     in
     {
@@ -183,6 +197,10 @@
 
           src = cargoSource ./.;
           cargoVersion = (lib.importTOML "${src}/Cargo.toml").workspace.package.version;
+
+          # The package version: the nightly's when the nightly branch carries this tree, else
+          # the Cargo.toml version stamped with this checkout's commit for personal builds.
+          version = nightly.version or "${cargoVersion}${localStamp}";
 
           # gpui_apple's build script reads gpui's sources from `../gpui`, but a vendored git crate sits
           # in `<name>-<version>`, so on macOS the path is pointed at the vendored gpui instead.
@@ -271,17 +289,19 @@
             commonArgs
             // {
               inherit cargoArtifacts;
-              version = nightly.version or cargoVersion;
+              inherit version;
               nativeBuildInputs = commonArgs.nativeBuildInputs ++ [ pkgs.installShellFiles ];
 
               env =
                 soloistRuntime pkgs
-                // lib.optionalAttrs (nightly ? version) {
-                  SONORA_VERSION = nightly.version;
+                // {
+                  # The nightly channel keeps the update checker from polling sonorahq releases
+                  # and makes the about page name the commit.
+                  SONORA_VERSION = version;
                   SONORA_CHANNEL = "nightly";
                 }
-                // lib.optionalAttrs (nightly ? commit) {
-                  SONORA_COMMIT = nightly.commit;
+                // lib.optionalAttrs (commit != "") {
+                  SONORA_COMMIT = commit;
                 };
 
               installPhase = ''
