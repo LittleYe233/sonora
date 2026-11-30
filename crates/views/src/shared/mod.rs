@@ -131,33 +131,61 @@ pub(crate) fn quiet(theme: &ui::Theme) -> gpui::Hsla {
     theme.foreground.opacity(QUIET)
 }
 
-/// How a list names the format of a track, from what its own metadata carried: the codec and
-/// the figures it named, "FLAC · 998 kbps" or "FLAC · 24-bit · 96 kHz", or the quality tier a
-/// streaming service named, "Hi-Res Lossless". A codec whose figures the metadata left out
-/// stands by its name alone. `None` while nothing says how the track is encoded.
+/// How a list names the format of a track, from what its own metadata carried: "FLAC 998k" or
+/// "FLAC 24-bit 96 kHz", or the quality tier a streaming service named, "Hi-Res Lossless". A
+/// codec whose figures the metadata left out stands by its name alone. `None` while nothing
+/// says how the track is encoded.
+pub(crate) fn track_format_list(encoding: Option<music::Encoding>) -> Option<gpui::SharedString> {
+    named_encoding(encoding, true)
+}
+
+/// How the Now playing page names the sound of a track: "FLAC · 998 kbps" or
+/// "FLAC · 24-bit · 96 kHz". `None` while nothing says how the track is encoded.
 pub(crate) fn track_format(encoding: Option<music::Encoding>) -> Option<gpui::SharedString> {
+    named_encoding(encoding, false)
+}
+
+/// The two share one spelling. `compact` — a list column — shortens the bit rate to its
+/// figure and parts the pieces with a single space; the Now playing line spells "kbps" and
+/// keeps the dots its Fluent keys carry.
+fn named_encoding(encoding: Option<music::Encoding>, compact: bool) -> Option<gpui::SharedString> {
     let khz = |rate_hz: u32| match rate_hz % 1000 {
         0 => (rate_hz / 1000).to_string(),
         _ => format!("{:.1}", f64::from(rate_hz) / 1000.),
     };
-    let lossy = |format: &str, kbps: u32| {
-        Some(i18n::t!(
+    let whole = |format: &str, quality: String| match compact {
+        true => Some(gpui::SharedString::from(format!("{format} {quality}"))),
+        false => Some(i18n::t!(
             "fullscreen-quality",
             format = format,
-            quality = i18n::t!("unit-kbps", value = i64::from(kbps)).to_string()
-        ))
+            quality = quality
+        )),
+    };
+    let lossy = |format: &str, kbps: u32| {
+        let quality = match compact {
+            true => format!("{kbps}k"),
+            false => i18n::t!("unit-kbps", value = i64::from(kbps)).to_string(),
+        };
+        whole(format, quality)
     };
     let lossless = |format: &str, depth: u8, rate: u32| {
-        Some(i18n::t!(
-            "fullscreen-quality",
-            format = format,
-            quality = i18n::t!(
+        // the localized figures, read as they are but for the dot a column leaves out
+        let quality = match compact {
+            true => i18n::t!(
                 "fullscreen-quality-lossless",
                 depth = i64::from(depth),
                 rate = i18n::t!("unit-khz", value = khz(rate)).to_string()
             )
             .to_string()
-        ))
+            .replace(" · ", " "),
+            false => i18n::t!(
+                "fullscreen-quality-lossless",
+                depth = i64::from(depth),
+                rate = i18n::t!("unit-khz", value = khz(rate)).to_string()
+            )
+            .to_string(),
+        };
+        whole(format, quality)
     };
     match encoding {
         Some(music::Encoding::Flac {

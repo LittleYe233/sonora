@@ -948,7 +948,7 @@ impl TableSource for TrackSource {
                 detail,
             ),
             TrackField::Duration => cells::length(&cell, track.duration, detail),
-            TrackField::Format => match crate::shared::track_format(track.encoding) {
+            TrackField::Format => match crate::shared::track_format_list(track.encoding) {
                 Some(format) => cells::dim(&cell, format, detail),
                 None => cells::blank(&cell),
             },

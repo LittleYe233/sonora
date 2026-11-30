@@ -28,7 +28,7 @@ const LENGTH: Pixels = px(84.);
 const CREDITED: Pixels = px(144.);
 const CONTRIBUTOR: Pixels = px(168.);
 const FILED: Pixels = px(132.);
-const FORMAT_WIDTH: Pixels = px(132.);
+const FORMAT_WIDTH: Pixels = px(128.);
 const ALBUM_LENGTH: Pixels = px(120.);
 const ALBUM_PLAYS: Pixels = px(108.);
 
@@ -172,12 +172,12 @@ const ALBUM_DURATION: ColumnSpec<TrackField> = ColumnSpec {
 };
 
 pub(crate) const LIBRARY_COLUMNS: &[ColumnSpec<TrackField>] = &[
-    INDEX, COVER, TITLE, ARTISTS, ALBUM, GENRE, ADDED_AT, FORMAT, DURATION,
+    INDEX, COVER, TITLE, ARTISTS, ALBUM, GENRE, FORMAT, DURATION, ADDED_AT,
 ];
 
 /// The songs of the library page, which alone can date the favorites apart from the catalog.
 pub(crate) const SONGS_COLUMNS: &[ColumnSpec<TrackField>] = &[
-    INDEX, COVER, TITLE, ARTISTS, ALBUM, GENRE, ADDED_AT, LIKED_AT, FORMAT, DURATION,
+    INDEX, COVER, TITLE, ARTISTS, ALBUM, GENRE, LIKED_AT, FORMAT, DURATION, ADDED_AT,
 ];
 
 pub(crate) const PLAYLIST_COLUMNS_SHARED: &[ColumnSpec<TrackField>] = &[
@@ -187,9 +187,9 @@ pub(crate) const PLAYLIST_COLUMNS_SHARED: &[ColumnSpec<TrackField>] = &[
     ARTISTS,
     ALBUM,
     GENRE,
-    CREDITED_AT,
     FORMAT,
     DURATION,
+    CREDITED_AT,
 ];
 
 pub(crate) const PLAYLIST_COLUMNS_BLEND: &[ColumnSpec<TrackField>] = &[
@@ -197,7 +197,7 @@ pub(crate) const PLAYLIST_COLUMNS_BLEND: &[ColumnSpec<TrackField>] = &[
 ];
 
 pub(crate) const HISTORY_COLUMNS: &[ColumnSpec<TrackField>] = &[
-    INDEX, COVER, TITLE, ARTISTS, ALBUM, GENRE, PLAYED_AT, FORMAT, DURATION,
+    INDEX, COVER, TITLE, ARTISTS, ALBUM, GENRE, FORMAT, DURATION, PLAYED_AT,
 ];
 
 pub(crate) const ARTIST_COLUMNS: &[ColumnSpec<TrackField>] = &[
@@ -206,9 +206,9 @@ pub(crate) const ARTIST_COLUMNS: &[ColumnSpec<TrackField>] = &[
     TITLE,
     ARTISTS.ranked(SPARE),
     ALBUM.ranked(HANDY),
-    PLAYS,
     FORMAT,
     DURATION,
+    PLAYS,
 ];
 
 pub(crate) const ARTIST_COLUMNS_LEAN: &[ColumnSpec<TrackField>] = &[
@@ -222,7 +222,7 @@ pub(crate) const ARTIST_COLUMNS_LEAN: &[ColumnSpec<TrackField>] = &[
 ];
 
 pub(crate) const ALBUM_COLUMNS: &[ColumnSpec<TrackField>] =
-    &[INDEX, ALBUM_TITLE, ALBUM_PLAYCOUNT, FORMAT, ALBUM_DURATION];
+    &[INDEX, ALBUM_TITLE, FORMAT, ALBUM_DURATION, ALBUM_PLAYCOUNT];
 
 pub(crate) const ALBUM_COLUMNS_LEAN: &[ColumnSpec<TrackField>] =
     &[INDEX, ALBUM_TITLE, FORMAT, ALBUM_DURATION];
